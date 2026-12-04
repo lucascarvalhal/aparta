@@ -25,6 +25,16 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   apaga a pasta e a entrada do keychain.
 - `aparta run --with-azure-pat` e `aparta env --with-azure-pat` exportam o
   `AZURE_DEVOPS_EXT_PAT` quando você pede, para scripts que só aceitam PAT.
+- `aparta login <perfil> --switch` troca a conta ou o token de um provedor,
+  desloga a antiga do escopo do perfil e reaplica o perfil.
+
+### Mudado
+
+- O `aparta login` fica no terminal. No Google, ele mostra a conta e pede a
+  senha para responder à reautenticação da organização (quem lê a senha é o
+  gcloud; o aparta nunca vê), e o navegador fica só de reserva. O GitHub
+  aceita um token colado, e o Azure usa o código de dispositivo antes de
+  recorrer ao navegador.
 
 ## [0.9.3] - 2026-09-20
 

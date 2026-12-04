@@ -420,15 +420,20 @@ def add(
 def login(
     profile_name: str = typer.Argument("", metavar="workspace|profile", help=_("Workspace or profile to reauthenticate (default: current workspace).")),
     provider: str = typer.Option("", "--provider", help=_("Only this provider (gcloud, gh, adc, aws, azure or azure-devops).")),
+    switch: bool = typer.Option(False, "--switch", help=_("Switch to another account or token instead of renewing the current one.")),
 ) -> None:
     """Reauthenticate the current workspace or an explicit target."""
-    from .auth import login_profile
+    from .auth import login_profile, switch_account
 
     try:
         profile, workspace = resolve_target(profile_name, Path.cwd(), load_profiles(), load_workspaces())
         selected_provider = canonical_provider(provider) if provider else ""
     except (WorkspaceResolutionError, ProviderError) as exc:
         _fail(f"[red]{escape(str(exc))}[/red]")
+    if switch:
+        if not switch_account(profile, selected_provider):
+            raise typer.Exit(1)
+        return
     enabled = workspace.providers if workspace is not None else None
     if not login_profile(profile, selected_provider, enabled_providers=enabled):
         raise typer.Exit(1)

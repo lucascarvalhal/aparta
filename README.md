@@ -135,7 +135,12 @@ Cloud sessions do not last forever: Google Workspace defaults to 16 hours for ne
 - **Azure and Azure DevOps too.** The az probe asks for an Azure DevOps token inside the profile's own config dir and confirms the signed-in user. The PAT probe asks Azure DevOps who the token belongs to, so an expired or revoked PAT shows up as soon as it stops working, with `aparta login <profile> --provider azure-devops` to store a new one.
 - **The warning shows up where the accident happens.** aparta installs a startup check through each agent's own mechanism, so the message appears inside Claude Code, Codex, Gemini CLI, Antigravity or opencode, not only when you run aparta yourself. The check reads a cache, so nothing waits on the network.
 
-Reauthentication itself cannot be automated: the browser step and the security key exist precisely to require a person. What aparta removes is the guessing, the wrong terminal and the surprise.
+Reauthentication itself cannot be automated, because it exists precisely to require a person. What aparta does is keep it in the terminal whenever the provider allows:
+
+- **Google:** `aparta login` shows the profile's account and asks for its password right there, answering the organization's periodic reauthentication without a browser. The password goes straight to gcloud; aparta never sees or stores it. The ADC is derived from that login, also without a browser. The browser only opens when the credential was really revoked or the organization requires SAML.
+- **GitHub:** pick "paste a token" and the login stays in the terminal. GitHub stopped accepting passwords for git and the API in 2021, so a token is the terminal equivalent.
+- **Azure:** Microsoft requires MFA, so a password alone is not accepted. `aparta login` uses the device code: the terminal shows a code that you confirm once on any device. The browser is the fallback when the organization blocks device codes. Azure DevOps PATs are always typed in the terminal.
+- **Switching accounts:** `aparta login <profile> --switch [--provider gcloud|gh|aws|azure|azure-devops]` replaces the account or token, signs the old one out of the profile's scope and reapplies the profile. The first login of a new Google or Microsoft account needs the browser once.
 
 ## Outside any profile
 

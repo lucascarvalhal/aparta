@@ -152,11 +152,13 @@ def signed_in_user(profile: Profile) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def login_azure(profile: Profile) -> tuple[str, str]:
-    """Interactive `az login` inside the profile's own config dir: (user, error)."""
+def login_azure(profile: Profile, device_code: bool = True) -> tuple[str, str]:
+    """Interactive `az login` inside the profile's own config dir, by device code unless told otherwise: (user, error)."""
     profile.azure_config_dir.mkdir(parents=True, exist_ok=True)
     env = clean_environment(os.environ, azure_env(profile))
     args = ["az", "login", "--allow-no-subscriptions", "--output", "none"]
+    if device_code:
+        args.append("--use-device-code")
     if profile.azure_tenant:
         args += ["--tenant", profile.azure_tenant]
     try:

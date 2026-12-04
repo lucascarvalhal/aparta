@@ -292,8 +292,9 @@ def _sign_in_azure(profile: Profile, account: str, dry_run: bool) -> None:
     if dry_run:
         _dry_run(f"AZURE_CONFIG_DIR={profile.azure_config_dir} az login --allow-no-subscriptions")
         return
-    prompts.flush_stdin()
-    user, error = azure_backend.login_azure(profile)
+    from .auth import azure_sign_in
+
+    user, error = azure_sign_in(profile, console)
     if error:
         console.print(error)
         return

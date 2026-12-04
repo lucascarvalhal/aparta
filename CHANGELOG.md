@@ -25,6 +25,17 @@ adheres to [Semantic Versioning](https://semver.org/).
   `aparta remove` deletes the folder and the keychain entry.
 - `aparta run --with-azure-pat` and `aparta env --with-azure-pat` export
   `AZURE_DEVOPS_EXT_PAT` on request, for scripts that only take a PAT.
+- `aparta login <profile> --switch` replaces the account or token of one
+  provider, signs the old one out of the profile's scope and reapplies the
+  profile.
+
+### Changed
+
+- `aparta login` stays in the terminal. For Google it shows the account and
+  asks for its password to answer the organization's reauthentication
+  (gcloud reads the password; aparta never sees it), with the browser only
+  as a fallback. GitHub can take a pasted token, and Azure uses the device
+  code before falling back to the browser.
 
 ## [0.9.3] - 2026-09-20
 

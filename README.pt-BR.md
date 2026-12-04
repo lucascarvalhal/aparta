@@ -135,7 +135,12 @@ Sessão de nuvem não dura para sempre: o padrão do Google Workspace para clien
 - **Azure e Azure DevOps também.** A sonda do az pede um token do Azure DevOps dentro da pasta de config do próprio perfil e confere o usuário logado. A sonda do PAT pergunta ao Azure DevOps de quem é aquele token, então um PAT vencido ou revogado aparece assim que para de funcionar, e o `aparta login <perfil> --provider azure-devops` guarda um novo.
 - **O aviso aparece onde o acidente acontece.** O aparta instala uma verificação de início pelo mecanismo nativo de cada agente, então a mensagem surge dentro do Claude Code, Codex, Gemini CLI, Antigravity ou opencode, e não só quando você mesmo roda o aparta. A verificação lê um cache, então nada fica esperando a rede.
 
-A reautenticação em si não dá para automatizar: o passo no navegador e o toque na chave de segurança existem justamente para exigir uma pessoa. O que o aparta tira do caminho é a adivinhação, o terminal errado e a surpresa.
+A reautenticação em si não dá para automatizar, porque ela existe justamente para exigir uma pessoa. O que o aparta faz é manter tudo no terminal sempre que o provedor deixa:
+
+- **Google:** o `aparta login` mostra a conta do perfil e pede a senha ali mesmo, respondendo à reautenticação periódica da organização sem abrir navegador. A senha vai direto para o gcloud; o aparta não vê nem guarda. O ADC é derivado desse login, também sem navegador. O navegador só abre quando a credencial foi revogada de verdade ou quando a organização exige SAML.
+- **GitHub:** escolha "colar um token" e o login fica no terminal. O GitHub parou de aceitar senha no git e na API em 2021, então o token é o equivalente no terminal.
+- **Azure:** a Microsoft exige MFA, então só a senha não é aceita. O `aparta login` usa o código de dispositivo: o terminal mostra um código, e você confirma uma vez em qualquer aparelho. O navegador fica de reserva para organizações que bloqueiam o código de dispositivo. O PAT do Azure DevOps é sempre digitado no terminal.
+- **Trocar de conta:** `aparta login <perfil> --switch [--provider gcloud|gh|aws|azure|azure-devops]` troca a conta ou o token, desloga a antiga do escopo do perfil e reaplica o perfil. O primeiro login de uma conta Google ou Microsoft nova precisa do navegador uma vez.
 
 ## Fora de qualquer perfil
 

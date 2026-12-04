@@ -413,28 +413,120 @@ def _gcloud_env(profile: Profile) -> dict[str, str]:
     return clean_environment(os.environ, profile.gcloud_env())
 
 
-def _gcloud_login(profile: Profile, console: Console, forced: bool) -> bool:
-    env = _gcloud_env(profile)
+def _interactive_quiet(args: list[str], env: dict[str, str]) -> bool:
+    """Run with the terminal on stdin and stderr, so prompts reach the user, and discard stdout (it carries tokens)."""
+    prompts.flush_stdin()
+    try:
+        return subprocess.run(args, env=env, stdout=subprocess.DEVNULL).returncode == 0
+    except FileNotFoundError:
+        return False
+
+
+def _gcloud_terminal_reauth(profile: Profile, console: Console) -> bool:
+    """Answer the organization's reauthentication with the account password, in the terminal, no browser."""
+    if not sys.stdin.isatty():
+        return False
     console.print(
-        _("Opening the Google login for '{account}' (profile {name})...", account=profile.gcloud_account, name=profile.name)
+        _(
+            "[bold]gcloud ({name}):[/bold] {account}\n[dim]Type this account's password when Google asks for it below; it goes straight to gcloud, aparta never sees or stores it.[/dim]",
+            name=profile.name,
+            account=profile.gcloud_account,
+        )
     )
-    if not _interactive(["gcloud", "auth", "login", profile.gcloud_account], env, console):
+    args = ["gcloud", "auth", "print-access-token", "--account", profile.gcloud_account]
+    if not _interactive_quiet(args, _gcloud_env(profile)):
+        return False
+    status = check_gcloud(profile)
+    return status is not None and status.state == OK
+
+
+def _gcloud_browser_login(profile: Profile, account: str, console: Console) -> bool:
+    env = _gcloud_env(profile)
+    console.print(_("Opening the Google login for '{account}' (profile {name})...", account=account, name=profile.name))
+    if not _interactive(["gcloud", "auth", "login", account], env, console):
         return False
     subprocess.run(
-        ["gcloud", "config", "set", "account", profile.gcloud_account],
+        ["gcloud", "config", "set", "account", account],
         env=env,
         capture_output=True,
         text=True,
         timeout=PROBE_TIMEOUT,
     )
+    return True
+
+
+def _gcloud_login(profile: Profile, console: Console, forced: bool) -> bool:
+    if _gcloud_terminal_reauth(profile, console):
+        console.print(_("[green]gcloud:[/green] '{account}' reauthenticated in the terminal", account=profile.gcloud_account))
+        return True
+    if sys.stdin.isatty():
+        console.print(
+            _("[yellow]gcloud:[/yellow] the password was not enough (credential revoked or the organization requires the browser); opening the browser login.")
+        )
+    if not _gcloud_browser_login(profile, profile.gcloud_account, console):
+        return False
     console.print(_("[green]gcloud:[/green] '{account}' reauthenticated", account=profile.gcloud_account))
     return True
 
 
-def _gh_login(profile: Profile, console: Console, forced: bool) -> bool:
+GH_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo,read:org,gist&description=aparta-{name}"
+
+
+def gh_login_with_token(profile: Profile, console: Console) -> str:
+    """Paste a token in the terminal instead of the browser flow; returns the user it belongs to."""
+    console.print(
+        _(
+            "[dim]Create a token at {url} (scopes repo, read:org, gist); GitHub no longer accepts passwords in the terminal.[/dim]",
+            url=GH_TOKEN_URL.format(name=profile.name),
+        )
+    )
+    token = prompts.secret(_("GitHub token for profile '{name}' (input hidden, empty = cancel):", name=profile.name))
+    if not token:
+        return ""
+    profile.gh_config_dir.mkdir(parents=True, exist_ok=True)
+    env = clean_environment(os.environ, {"GH_CONFIG_DIR": str(profile.gh_config_dir)})
+    try:
+        r = subprocess.run(
+            ["gh", "auth", "login", "--hostname", "github.com", "--with-token"],
+            input=token,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=PROBE_TIMEOUT,
+        )
+    except FileNotFoundError:
+        console.print(_("[red]{cmd} not found in PATH.[/red]", cmd="gh"))
+        return ""
+    if r.returncode != 0:
+        console.print(_("[yellow]gh refused the token:[/yellow] {error}", error=(r.stderr or r.stdout).strip()))
+        return ""
+    who = subprocess.run(
+        ["gh", "api", "user", "--jq", ".login"], env=env, capture_output=True, text=True, timeout=PROBE_TIMEOUT
+    )
+    return who.stdout.strip() if who.returncode == 0 else ""
+
+
+def _gh_browser_login(profile: Profile, console: Console) -> bool:
     env = clean_environment(os.environ, {"GH_CONFIG_DIR": str(profile.gh_config_dir)})
     console.print(_("Opening the GitHub login for '{user}' (profile {name})...", user=profile.gh_user, name=profile.name))
-    if not _interactive(["gh", "auth", "login"], env, console):
+    return _interactive(["gh", "auth", "login"], env, console)
+
+
+def _gh_login(profile: Profile, console: Console, forced: bool) -> bool:
+    console.print(_("[bold]gh ({name}):[/bold] {user}", name=profile.name, user=profile.gh_user))
+    if sys.stdin.isatty() and prompts.select(
+        _("How do you want to log in to GitHub?"),
+        [(_("Paste a token here in the terminal"), "token"), (_("Browser login"), "browser")],
+    ) == "token":
+        user = gh_login_with_token(profile, console)
+        if not user:
+            return False
+        if user.lower() != profile.gh_user.lower():
+            console.print(
+                _("[yellow]gh:[/yellow] this token belongs to {user}, but the profile expects {expected}; use `aparta login {name} --switch --provider gh` to change the account.", user=user, expected=profile.gh_user, name=profile.name)
+            )
+            return False
+    elif not _gh_browser_login(profile, console):
         return False
     console.print(_("[green]gh:[/green] '{user}' reauthenticated", user=profile.gh_user))
     return True
@@ -460,10 +552,9 @@ def _aws_login(profile: Profile, console: Console, forced: bool = False) -> bool
 
 def _azure_login(profile: Profile, console: Console, forced: bool = False) -> bool:
     console.print(
-        _("Opening the Microsoft login for '{account}' (profile {name})...", account=profile.azure_account, name=profile.name)
+        _("[bold]az ({name}):[/bold] {account}\n[dim]Microsoft requires MFA, so a password alone is not accepted; confirm the code below on any device.[/dim]", name=profile.name, account=profile.azure_account)
     )
-    prompts.flush_stdin()
-    user, error = azure.login_azure(profile)
+    user, error = azure_sign_in(profile, console)
     if error:
         console.print(error)
         return False
@@ -478,6 +569,18 @@ def _azure_login(profile: Profile, console: Console, forced: bool = False) -> bo
         return False
     console.print(_("[green]az:[/green] '{account}' reauthenticated", account=profile.azure_account))
     return True
+
+
+def azure_sign_in(profile: Profile, console: Console) -> tuple[str, str]:
+    """Device code first, so the terminal drives the login; the browser only if the organization blocks it."""
+    prompts.flush_stdin()
+    user, error = azure.login_azure(profile, device_code=True)
+    if user or not sys.stdin.isatty():
+        return user, error
+    if not prompts.confirm(_("The device code login did not complete. Open the browser login instead?"), default=True):
+        return "", error
+    prompts.flush_stdin()
+    return azure.login_azure(profile, device_code=False)
 
 
 def ask_and_store_pat(profile: Profile, console: Console) -> bool:
@@ -726,3 +829,146 @@ def _run_adc_login(profile: Profile, env: dict, console: Console, created: bool)
 
     apply_profile(profile, SafeWriter(), siblings=load_profiles())
     return True
+
+
+SWITCHABLE = ("gcloud", "github", "aws", "azure", "azure-devops")
+
+
+def _persist(profile: Profile) -> None:
+    """Save the changed account and reapply the profile so every repo follows it."""
+    from .apply import apply_profile
+    from .fsutil import SafeWriter
+    from .profiles import load_profiles, save_profiles
+
+    profiles = load_profiles()
+    profiles[profile.name] = profile
+    save_profiles(profiles, SafeWriter())
+    apply_profile(profile, SafeWriter(), siblings=profiles)
+
+
+def _quiet(args: list[str], env: dict[str, str]) -> None:
+    try:
+        subprocess.run(args, env=env, capture_output=True, text=True, timeout=PROBE_TIMEOUT, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _switch_gcloud(profile: Profile, console: Console) -> bool:
+    old = profile.gcloud_account
+    new = prompts.text(_("New Google account (e-mail):"), default=old, validate=lambda v: "@" in v or _("enter a valid e-mail"))
+    if not _gcloud_browser_login(profile, new, console):
+        return False
+    if profile.gcloud_isolated and old and old.lower() != new.lower():
+        _quiet(["gcloud", "auth", "revoke", old, "--quiet"], _gcloud_env(profile))
+    profile.gcloud_account = new
+    _persist(profile)
+    if profile.gcloud_isolated:
+        _run_adc_login(profile, _gcloud_env(profile), console, created=not has_adc(profile.gcloud_config_dir))
+    return True
+
+
+def _switch_github(profile: Profile, console: Console) -> bool:
+    old = profile.gh_user
+    env = clean_environment(os.environ, {"GH_CONFIG_DIR": str(profile.gh_config_dir)})
+    method = prompts.select(
+        _("How do you want to log in to GitHub?"),
+        [(_("Paste a token here in the terminal"), "token"), (_("Browser login"), "browser")],
+    )
+    if method == "token":
+        user = gh_login_with_token(profile, console)
+    else:
+        if not _interactive(["gh", "auth", "login"], env, console):
+            return False
+        who = subprocess.run(["gh", "api", "user", "--jq", ".login"], env=env, capture_output=True, text=True, timeout=PROBE_TIMEOUT)
+        user = who.stdout.strip() if who.returncode == 0 else ""
+    if not user:
+        return False
+    if old and old.lower() != user.lower():
+        _quiet(["gh", "auth", "logout", "--hostname", "github.com", "--user", old], env)
+    profile.gh_user = user
+    _persist(profile)
+    return True
+
+
+def _switch_azure(profile: Profile, console: Console) -> bool:
+    old = profile.azure_account
+    profile.azure_tenant = prompts.text(
+        _("Microsoft Entra tenant (domain or id; empty = the account's default):"), default=profile.azure_tenant
+    )
+    user, error = azure_sign_in(profile, console)
+    if error or not user:
+        if error:
+            console.print(error)
+        return False
+    if old and old.lower() != user.lower():
+        _quiet(["az", "logout", "--username", old], clean_environment(os.environ, azure.azure_env(profile)))
+    profile.azure_account = user
+    _persist(profile)
+    return True
+
+
+def _switch_azure_devops(profile: Profile, console: Console) -> bool:
+    org = prompts.text(
+        _("Azure DevOps organization (name or dev.azure.com URL; empty = none):"),
+        default=profile.azdo_org,
+        validate=lambda v: bool(azure.normalize_org(v)) or _("enter an organization name or URL"),
+    )
+    profile.azdo_org = azure.normalize_org(org)
+    if not ask_and_store_pat(profile, console):
+        return False
+    profile.azdo_pat = True
+    _persist(profile)
+    return True
+
+
+def _switch_aws(profile: Profile, console: Console) -> bool:
+    from .backends.aws import list_aws_profiles
+
+    available = list_aws_profiles()
+    if not available:
+        console.print(_("[dim]No AWS profile found yet (~/.aws/config).[/dim]"))
+        return False
+    profile.aws_profile = prompts.select(
+        _("AWS profile for this profile:"), [(name, name) for name in available], default=profile.aws_profile
+    )
+    _persist(profile)
+    return _aws_login(profile, console)
+
+
+_SWITCHERS: dict[str, Callable[[Profile, Console], bool]] = {
+    "gcloud": _switch_gcloud,
+    "github": _switch_github,
+    "aws": _switch_aws,
+    "azure": _switch_azure,
+    "azure-devops": _switch_azure_devops,
+}
+
+
+def switch_account(profile: Profile, provider: str = "") -> bool:
+    """Replace the account or token a profile uses for one provider, then reapply the profile."""
+    console = Console()
+    applicable = [c.provider for c in CREDENTIALS if c.provider in SWITCHABLE and c.applies(profile)]
+    if provider:
+        chosen = canonical_provider(provider)
+        if chosen == "adc":
+            chosen = "gcloud"
+        if chosen not in applicable:
+            console.print(
+                _("[red]Profile '{name}' does not use {provider}; add it with `aparta init` first.[/red]", name=profile.name, provider=provider_label(chosen))
+            )
+            return False
+    elif not applicable:
+        console.print(_("[yellow]Profile '{name}' has no account to switch.[/yellow]", name=profile.name))
+        return False
+    elif len(applicable) == 1:
+        chosen = applicable[0]
+    else:
+        chosen = prompts.select(
+            _("Which account do you want to switch in '{name}'?", name=profile.name),
+            [(provider_label(p), p) for p in applicable],
+        )
+    ok = _SWITCHERS[chosen](profile, console)
+    if ok:
+        console.print(_("[green]{provider}:[/green] profile '{name}' now uses the new credential", provider=provider_label(chosen), name=profile.name))
+    cached_check(profile, force=True)
+    return ok
