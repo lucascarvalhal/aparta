@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/aparta/"><img src="https://img.shields.io/badge/pypi-v0.9.3-orange?logo=pypi&logoColor=white" alt="PyPI"></a>
+  <a href="https://pypi.org/project/aparta/"><img src="https://img.shields.io/badge/pypi-v0.10.0-orange?logo=pypi&logoColor=white" alt="PyPI"></a>
   <img src="https://img.shields.io/pypi/pyversions/aparta" alt="Python">
   <img src="https://img.shields.io/badge/license-MIT-yellow" alt="License: MIT">
   <a href="https://github.com/lucascarvalhal/aparta/actions/workflows/ci.yml"><img src="https://github.com/lucascarvalhal/aparta/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -106,6 +106,8 @@ aparta add aws             # add a provider to the current worktree
 aparta add repo aws        # or target a unique repo/workspace explicitly
 aparta login      # reauthenticate the current worktree when needed
 aparta login X    # or target a workspace/profile from another folder
+aparta login X --switch  # swap the account or token of one provider
+aparta bridge status     # token bridge per profile (SDKs and Terraform without the browser)
 aparta status     # active workspace, providers, health and known expiry
 aparta check      # check every credential, quiet when all is well
 aparta run -- cmd # run any command with the folder's profile environment

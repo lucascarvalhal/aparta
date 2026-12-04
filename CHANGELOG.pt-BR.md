@@ -8,6 +8,8 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [0.10.0] - 2026-12-04
+
 ### Adicionado
 
 - Provedor Azure e Azure DevOps. Cada perfil ganha uma pasta própria do
@@ -525,7 +527,8 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   direnv.
 - SafeWriter: backups com timestamp, merges, diffs em dry-run.
 
-[Não lançado]: https://github.com/lucascarvalhal/aparta/compare/v0.9.3...HEAD
+[Não lançado]: https://github.com/lucascarvalhal/aparta/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/lucascarvalhal/aparta/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/lucascarvalhal/aparta/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/lucascarvalhal/aparta/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/lucascarvalhal/aparta/compare/v0.9.0...v0.9.1

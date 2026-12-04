@@ -41,7 +41,7 @@ WRITING_COMMANDS = frozenset({"apply", "add", "init", "doctor", "remove"})
 app = typer.Typer(
     name="aparta",
     help=_(
-        "Isolates development accounts (git, gh, gcloud) per project folder "
+        "Isolates development accounts (git, gh, gcloud, AWS, Azure) per project folder "
         "and injects environment variables into terminal AI agents."
     ),
 )
@@ -791,6 +791,9 @@ def show_help() -> None:
     for command in app.registered_commands:
         if not command.hidden:
             table.add_row(f"aparta {_usage(command)}", command.help or "")
+    for group in app.registered_groups:
+        sub = [c.name for c in group.typer_instance.registered_commands if not c.hidden]
+        table.add_row(f"aparta {group.name} {'|'.join(sub)}", group.typer_instance.info.help or "")
     console.print(table)
     console.print(
         "\n"

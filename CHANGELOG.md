@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-04
+
 ### Added
 
 - Azure and Azure DevOps provider. Each profile gets its own Azure CLI
@@ -512,7 +514,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 - Agent adapters: Claude Code, Codex CLI, Gemini CLI, Antigravity, direnv.
 - SafeWriter: timestamped backups, merges, dry-run diffs.
 
-[Unreleased]: https://github.com/lucascarvalhal/aparta/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/lucascarvalhal/aparta/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/lucascarvalhal/aparta/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/lucascarvalhal/aparta/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/lucascarvalhal/aparta/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/lucascarvalhal/aparta/compare/v0.9.0...v0.9.1

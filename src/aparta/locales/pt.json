@@ -29,7 +29,7 @@
   "Area": "Área",
   "Item": "Item",
   "Detail": "Detalhe",
-  "Isolates development accounts (git, gh, gcloud) per project folder and injects environment variables into terminal AI agents.": "Isola contas de desenvolvimento (git, gh, gcloud) por pasta de projeto e injeta variáveis de ambiente nos agentes de IA de terminal.",
+  "Isolates development accounts (git, gh, gcloud, AWS, Azure) per project folder and injects environment variables into terminal AI agents.": "Isola contas de desenvolvimento (git, gh, gcloud, AWS, Azure) por pasta de projeto e injeta variáveis de ambiente nos agentes de IA de terminal.",
   "Show the diff of what would change, without applying anything.": "Mostra o diff do que seria alterado, sem aplicar nada.",
   "Show the version and exit.": "Mostra a versão e sai.",
   "aparta: what do you want to do?": "aparta: o que você quer fazer?",

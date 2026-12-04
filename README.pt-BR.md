@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/aparta/"><img src="https://img.shields.io/badge/pypi-v0.9.3-orange?logo=pypi&logoColor=white" alt="PyPI"></a>
+  <a href="https://pypi.org/project/aparta/"><img src="https://img.shields.io/badge/pypi-v0.10.0-orange?logo=pypi&logoColor=white" alt="PyPI"></a>
   <img src="https://img.shields.io/pypi/pyversions/aparta" alt="Python">
   <img src="https://img.shields.io/badge/license-MIT-yellow" alt="Licença: MIT">
   <a href="https://github.com/lucascarvalhal/aparta/actions/workflows/ci.yml"><img src="https://github.com/lucascarvalhal/aparta/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -106,6 +106,8 @@ aparta add aws             # adiciona um provedor à worktree atual
 aparta add repo aws        # ou aponta um repo/workspace único explicitamente
 aparta login      # reautentica a worktree atual quando necessário
 aparta login X    # ou aponta um workspace/perfil a partir de outra pasta
+aparta login X --switch  # troca a conta ou o token de um provedor
+aparta bridge status     # ponte de token de cada perfil (SDKs e Terraform sem navegador)
 aparta status     # workspace ativo, provedores, saúde e expiração conhecida
 aparta check      # confere as credenciais, silencioso quando está tudo certo
 aparta run -- cmd # roda qualquer comando com o ambiente do perfil da pasta
