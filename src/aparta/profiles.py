@@ -107,6 +107,7 @@ class Profile:
     gcloud_isolated: bool = False
     gcloud_bridge: bool = True
     gcloud_bridge_port: int = 0
+    gcloud_web_reauth: bool = False
     aws_profile: str = ""
     azure_account: str = ""
     azure_tenant: str = ""

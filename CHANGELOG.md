@@ -43,6 +43,10 @@ adheres to [Semantic Versioning](https://semver.org/).
   (gcloud reads the password; aparta never sees it), with the browser only
   as a fallback. GitHub can take a pasted token, and Azure uses the device
   code before falling back to the browser.
+- Organizations that confirm the Google login through their own SSO (SAML)
+  only accept it in the browser. aparta recognizes that answer, hides
+  gcloud's confusing hint, remembers it for the profile and goes straight
+  to the browser with a clear message from then on.
 
 ## [0.9.3] - 2026-09-20
 

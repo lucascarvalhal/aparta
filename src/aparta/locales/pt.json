@@ -425,5 +425,7 @@
   "token bridge": "ponte de token",
   "token bridge not answering ({detail}); run `aparta apply`": "a ponte de token não responde ({detail}); rode `aparta apply`",
   "waiting: the global ADC would shadow it": "aguardando: o ADC global passaria na frente",
-  "waiting: the global ADC at {path} comes first for Go and Node; `aparta login {name}` offers to turn it off": "aguardando: o ADC global em {path} vem antes da ponte no Go e no Node; o `aparta login {name}` oferece desativar esse arquivo"
+  "waiting: the global ADC at {path} comes first for Go and Node; `aparta login {name}` offers to turn it off": "aguardando: o ADC global em {path} vem antes da ponte no Go e no Node; o `aparta login {name}` oferece desativar esse arquivo",
+  "[yellow]gcloud:[/yellow] {account} signs in through the organization's SSO, which Google only accepts in the browser; from now on aparta goes straight there.": "[yellow]gcloud:[/yellow] {account} entra pelo SSO da organização, e o Google só aceita isso no navegador; daqui para frente o aparta vai direto para lá.",
+  "[bold]gcloud ({name}):[/bold] {account}\n[dim]This organization confirms the login through its SSO, which Google only accepts in the browser.[/dim]": "[bold]gcloud ({name}):[/bold] {account}\n[dim]Esta organização confirma o login pelo SSO dela, e o Google só aceita isso no navegador.[/dim]"
 }

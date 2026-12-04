@@ -42,6 +42,10 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   gcloud; o aparta nunca vê), e o navegador fica só de reserva. O GitHub
   aceita um token colado, e o Azure usa o código de dispositivo antes de
   recorrer ao navegador.
+- Organizações que confirmam o login do Google pelo próprio SSO (SAML) só
+  aceitam isso no navegador. O aparta reconhece essa resposta, esconde a
+  dica confusa do gcloud, guarda isso no perfil e, daí em diante, vai direto
+  ao navegador com uma mensagem clara.
 
 ## [0.9.3] - 2026-09-20
 

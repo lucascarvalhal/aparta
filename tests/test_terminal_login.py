@@ -36,7 +36,20 @@ def calls(monkeypatch):
                 return subprocess.CompletedProcess(args, code, out, "")
         return subprocess.CompletedProcess(args, 0, "", "")
 
+    class Popen:
+        def __init__(self, args, **kwargs):
+            seen.append({"args": args, **kwargs})
+            self.returncode, err = 0, ""
+            for prefix, (code, out) in responses.items():
+                if tuple(args[: len(prefix)]) == prefix:
+                    self.returncode, err = code, out
+            self.stderr = iter(err.splitlines(keepends=True))
+
+        def wait(self):
+            return self.returncode
+
     monkeypatch.setattr(auth.subprocess, "run", run)
+    monkeypatch.setattr(auth.subprocess, "Popen", Popen)
     monkeypatch.setattr(azure.subprocess, "run", run)
     return seen, responses
 
@@ -56,6 +69,7 @@ def test_gcloud_reauth_asks_the_password_in_the_terminal_and_never_opens_the_bro
     reauth = seen[0]
     assert reauth["args"][:3] == ["gcloud", "auth", "print-access-token"]
     assert reauth["stdout"] == subprocess.DEVNULL
+    assert reauth["stderr"] == subprocess.PIPE
     assert "stdin" not in reauth
     assert "CLOUDSDK_CORE_DISABLE_PROMPTS" not in reauth["env"]
     assert ["gcloud", "auth", "login", "ana@eneva.example"] not in _commands(seen)
@@ -190,3 +204,41 @@ def test_cli_switch_flag_routes_to_switch_account(tmp_path, monkeypatch):
     result = CliRunner().invoke(app, ["login", "uni", "--switch", "--provider", "az"])
     assert result.exit_code == 0, result.output
     assert routed == [("uni", "azure")]
+
+
+SAML_ERROR = (
+    "Reauthentication required.\n"
+    "ERROR: (gcloud.auth.print-access-token) Please run:\n\n  $ gcloud auth login\n\nto complete reauthentication.\n"
+)
+
+
+def test_sso_reauth_is_remembered_and_its_hint_hidden(tty, calls, monkeypatch, capsys):
+    from aparta.fsutil import SafeWriter
+    from aparta.profiles import load_profiles, save_profiles
+
+    seen, responses = calls
+    responses[("gcloud", "auth", "print-access-token")] = (1, SAML_ERROR)
+    profile = _gcloud_profile()
+    save_profiles({"eneva": profile}, SafeWriter())
+    assert auth._gcloud_login(profile, auth.Console(), False) is True
+    assert ["gcloud", "auth", "login", "ana@eneva.example"] in _commands(seen)
+    err = capsys.readouterr().err
+    assert "Reauthentication required." in err
+    assert "gcloud auth login" not in err
+    assert load_profiles()["eneva"].gcloud_web_reauth is True
+
+
+def test_a_remembered_sso_profile_goes_straight_to_the_browser(tty, calls):
+    seen, _responses = calls
+    profile = _gcloud_profile()
+    profile.gcloud_web_reauth = True
+    assert auth._gcloud_login(profile, auth.Console(), False) is True
+    assert _commands(seen)[0] == ["gcloud", "auth", "login", "ana@eneva.example"]
+
+
+def test_a_wrong_password_is_not_mistaken_for_sso(tty, calls):
+    _seen, responses = calls
+    responses[("gcloud", "auth", "print-access-token")] = (1, "Reauthentication failed. Incorrect password.\n")
+    profile = _gcloud_profile()
+    auth._gcloud_login(profile, auth.Console(), False)
+    assert profile.gcloud_web_reauth is False

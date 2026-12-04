@@ -436,9 +436,41 @@ def _interactive_quiet(args: list[str], env: dict[str, str]) -> bool:
         return False
 
 
+WEB_REAUTH_MARKER = "to complete reauthentication"
+_GCLOUD_HINT_LINES = ("ERROR: (gcloud", "Please run:", "$ gcloud auth", WEB_REAUTH_MARKER)
+
+
+def _run_reauth(args: list[str], env: dict[str, str]) -> tuple[bool, str]:
+    """Run with the terminal on stdin so gcloud can ask for the password; echo its messages except the login hint."""
+    prompts.flush_stdin()
+    try:
+        process = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    except FileNotFoundError:
+        return False, ""
+    captured: list[str] = []
+    assert process.stderr is not None
+    for line in process.stderr:
+        captured.append(line)
+        if line.strip() and not any(hint in line for hint in _GCLOUD_HINT_LINES):
+            sys.stderr.write(line)
+            sys.stderr.flush()
+    return process.wait() == 0, "".join(captured)
+
+
+def _remember_web_reauth(profile: Profile) -> None:
+    from .fsutil import SafeWriter
+    from .profiles import load_profiles, save_profiles
+
+    profile.gcloud_web_reauth = True
+    profiles = load_profiles()
+    if profile.name in profiles:
+        profiles[profile.name].gcloud_web_reauth = True
+        save_profiles(profiles, SafeWriter(dry_run=False, verbose=False))
+
+
 def _gcloud_terminal_reauth(profile: Profile, console: Console) -> bool:
     """Answer the organization's reauthentication with the account password, in the terminal, no browser."""
-    if not sys.stdin.isatty():
+    if not sys.stdin.isatty() or profile.gcloud_web_reauth:
         return False
     console.print(
         _(
@@ -448,7 +480,16 @@ def _gcloud_terminal_reauth(profile: Profile, console: Console) -> bool:
         )
     )
     args = ["gcloud", "auth", "print-access-token", "--account", profile.gcloud_account]
-    if not _interactive_quiet(args, _gcloud_env(profile)):
+    ok, output = _run_reauth(args, _gcloud_env(profile))
+    if not ok:
+        if WEB_REAUTH_MARKER in output:
+            _remember_web_reauth(profile)
+            console.print(
+                _(
+                    "[yellow]gcloud:[/yellow] {account} signs in through the organization's SSO, which Google only accepts in the browser; from now on aparta goes straight there.",
+                    account=profile.gcloud_account,
+                )
+            )
         return False
     status = check_gcloud(profile)
     return status is not None and status.state == OK
@@ -473,7 +514,15 @@ def _gcloud_login(profile: Profile, console: Console, forced: bool) -> bool:
     if _gcloud_terminal_reauth(profile, console):
         console.print(_("[green]gcloud:[/green] '{account}' reauthenticated in the terminal", account=profile.gcloud_account))
         return True
-    if sys.stdin.isatty():
+    if profile.gcloud_web_reauth:
+        console.print(
+            _(
+                "[bold]gcloud ({name}):[/bold] {account}\n[dim]This organization confirms the login through its SSO, which Google only accepts in the browser.[/dim]",
+                name=profile.name,
+                account=profile.gcloud_account,
+            )
+        )
+    elif sys.stdin.isatty():
         console.print(
             _("[yellow]gcloud:[/yellow] the password was not enough (credential revoked or the organization requires the browser); opening the browser login.")
         )
@@ -935,6 +984,7 @@ def _switch_gcloud(profile: Profile, console: Console) -> bool:
     if profile.gcloud_isolated and old and old.lower() != new.lower():
         _quiet(["gcloud", "auth", "revoke", old, "--quiet"], _gcloud_env(profile))
     profile.gcloud_account = new
+    profile.gcloud_web_reauth = False
     _persist(profile)
     if profile.gcloud_isolated:
         _run_adc_login(profile, _gcloud_env(profile), console, created=not has_adc(profile.gcloud_config_dir))
