@@ -270,3 +270,37 @@ def test_plist_runs_this_interpreter_and_keeps_alive():
     plist = bridge.render_plist()
     assert "<string>-m</string>" in plist and "<string>serve</string>" in plist
     assert "<key>KeepAlive</key>" in plist and bridge.LABEL in plist
+
+
+def test_runtime_failures_are_not_reported_as_reauth(served):
+    port = served(_Source(_profile(), error="aparta: gcloud failed for profile 'eneva': no such file"))
+    status, _flavor, body = _get(port, TOKEN)
+    assert status == 500 and "gcloud failed" in body
+
+
+def test_mint_finds_gcloud_outside_a_bare_path(monkeypatch, tmp_path):
+    fake = tmp_path / "home" / "google-cloud-sdk" / "bin" / "gcloud"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("")
+    monkeypatch.setattr(bridge.shutil, "which", lambda name: None)
+    monkeypatch.setattr(bridge.Path, "exists", lambda self: str(self) == str(fake))
+    assert bridge.gcloud_executable() == str(fake)
+
+
+def test_plist_carries_the_installing_path(monkeypatch):
+    monkeypatch.setenv("PATH", "/opt/homebrew/bin:/usr/bin")
+    assert "<key>PATH</key>\n\t\t<string>/opt/homebrew/bin:/usr/bin</string>" in bridge.render_plist()
+
+
+def test_a_changed_plist_restarts_a_running_service(monkeypatch):
+    monkeypatch.delenv("APARTA_BRIDGE_SERVICE", raising=False)
+    monkeypatch.setattr(bridge, "load_profiles", lambda: {"eneva": _profile()})
+    monkeypatch.setattr(bridge, "_uses_launchd", lambda: True)
+    monkeypatch.setattr(bridge, "running_state", lambda: {"pid": 1, "version": bridge.__version__})
+    calls = []
+    monkeypatch.setattr(bridge, "_launchctl", lambda *a: calls.append(a[0]) or subprocess.CompletedProcess(a, 0, "", ""))
+    bridge.ensure_running(SafeWriter())
+    assert calls == ["bootout", "bootstrap"]
+    calls.clear()
+    bridge.ensure_running(SafeWriter())
+    assert calls == []

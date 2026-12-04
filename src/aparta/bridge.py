@@ -12,6 +12,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from xml.sax.saxutils import escape
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -74,11 +75,31 @@ def _gcloud_env(profile: Profile) -> dict[str, str]:
     return clean_environment(os.environ, {**profile.gcloud_env(), "CLOUDSDK_CORE_DISABLE_PROMPTS": "1"})
 
 
+LOGIN_NEEDED = "needs `aparta login"
+
+
+def gcloud_executable() -> str:
+    """gcloud from PATH, or from the usual install places when a service starts with a bare PATH."""
+    found = shutil.which("gcloud")
+    if found:
+        return found
+    for candidate in (
+        "/opt/homebrew/bin/gcloud",
+        "/usr/local/bin/gcloud",
+        str(Path.home() / "google-cloud-sdk" / "bin" / "gcloud"),
+        "/usr/bin/gcloud",
+        "/snap/bin/gcloud",
+    ):
+        if Path(candidate).exists():
+            return candidate
+    return "gcloud"
+
+
 def mint(profile: Profile) -> tuple[str, float, str]:
     """Ask the profile's gcloud for an access token: gcloud refreshes it with the reauth proof it keeps on disk."""
     try:
         r = subprocess.run(
-            ["gcloud", "auth", "print-access-token", "--account", profile.gcloud_account],
+            [gcloud_executable(), "auth", "print-access-token", "--account", profile.gcloud_account],
             env=_gcloud_env(profile),
             capture_output=True,
             text=True,
@@ -90,7 +111,7 @@ def mint(profile: Profile) -> tuple[str, float, str]:
     token = r.stdout.strip()
     if r.returncode != 0 or not token:
         return "", 0.0, (
-            f"aparta: the gcloud credential of profile '{profile.name}' needs `aparta login {profile.name}`"
+            f"aparta: the gcloud credential of profile '{profile.name}' {LOGIN_NEEDED} {profile.name}`"
         )
     return token, token_expiry(profile) or time.time() + REFRESH_MARGIN * 2, ""
 
@@ -184,7 +205,7 @@ class MetadataHandler(BaseHTTPRequestHandler):
     def _token(self, source: TokenSource) -> None:
         token, expiry, error = source.get()
         if error:
-            self._send(503, error)
+            self._send(503 if LOGIN_NEEDED in error else 500, error)
             return
         body = {"access_token": token, "expires_in": max(1, int(expiry - time.time())), "token_type": "Bearer"}
         self._send(200, json.dumps(body), "application/json")
@@ -256,8 +277,13 @@ def log_path() -> Path:
     return config_dir() / "bridge.log"
 
 
+def service_path() -> str:
+    """The PATH the service runs with: the installing shell's, so gcloud resolves as it does for you."""
+    return os.environ.get("PATH") or "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+
 def render_plist() -> str:
-    args = "\n".join(f"\t\t<string>{arg}</string>" for arg in serve_command())
+    args = "\n".join(f"\t\t<string>{escape(arg)}</string>" for arg in serve_command())
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -268,6 +294,11 @@ def render_plist() -> str:
 \t<array>
 {args}
 \t</array>
+\t<key>EnvironmentVariables</key>
+\t<dict>
+\t\t<key>PATH</key>
+\t\t<string>{escape(service_path())}</string>
+\t</dict>
 \t<key>RunAtLoad</key>
 \t<true/>
 \t<key>KeepAlive</key>
@@ -317,16 +348,18 @@ def ensure_running(writer: SafeWriter) -> list[Note]:
     if writer.dry_run:
         return [Note("info", _("[yellow]--dry-run[/yellow] would start the token bridge"))]
     state = running_state()
-    if state and state.get("version") == __version__:
-        return []
     if _uses_launchd():
-        writer.write_text(plist_path(), render_plist())
+        changed = writer.write_text(plist_path(), render_plist())
+        if state and state.get("version") == __version__ and not changed:
+            return []
         domain = f"gui/{os.getuid()}"
         _launchctl("bootout", f"{domain}/{LABEL}")
         r = _launchctl("bootstrap", domain, str(plist_path()))
         if r.returncode != 0:
             return [Note("warn", _("[yellow]warning:[/yellow] the token bridge did not start: {error}", error=r.stderr.strip()))]
     else:
+        if state and state.get("version") == __version__:
+            return []
         if state:
             _terminate(state)
         _spawn()
@@ -381,6 +414,6 @@ def probe(profile: Profile) -> tuple[str, str]:
         return ("ok", "") if data.get("access_token") else ("down", "no token")
     except urllib.error.HTTPError as exc:
         body = exc.read().decode(errors="replace").strip()
-        return ("reauth", body) if exc.code == 503 else ("down", f"HTTP {exc.code}")
+        return ("reauth", body) if exc.code == 503 else ("down", body or f"HTTP {exc.code}")
     except Exception as exc:
         return "down", str(getattr(exc, "reason", exc))
