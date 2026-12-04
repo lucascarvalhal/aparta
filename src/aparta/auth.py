@@ -17,6 +17,7 @@ from pathlib import Path
 
 from rich.console import Console
 
+from .backends import azure
 from .backends.aws import aws_sso_expiry, is_sso_profile
 from .backends.gcloud import has_adc
 from .i18n import _
@@ -84,6 +85,29 @@ _AWS_RULES: tuple[Rule, ...] = (
         ("token has expired", "expiredtoken", "sso session", "requires re-authentication"),
         REAUTH,
         lambda: _("session expired; log in again"),
+    ),
+)
+_AZURE_RULES: tuple[Rule, ...] = (
+    (
+        (
+            "interaction_required",
+            "aadsts50173",
+            "aadsts50076",
+            "aadsts50078",
+            "aadsts50079",
+            "aadsts700082",
+            "aadsts70043",
+            "aadsts700084",
+            "refresh token has expired",
+            "token is expired",
+        ),
+        REAUTH,
+        lambda: _("session expired by your organization's policy"),
+    ),
+    (
+        ("az login", "no subscription found", "not logged in"),
+        MISSING,
+        lambda: _("no credential stored for this profile"),
     ),
 )
 
@@ -247,10 +271,51 @@ def check_gh(profile: Profile) -> AuthStatus | None:
     return AuthStatus("github", OK)
 
 
+def check_azure(profile: Profile) -> AuthStatus | None:
+    """Probe the profile's isolated Azure CLI login and confirm the signed-in user."""
+    if not profile.azure_account:
+        return None
+    env = clean_environment(os.environ, azure.azure_env(profile))
+    args = ["az", "account", "get-access-token", "--output", "json"]
+    if profile.azdo_org:
+        args += ["--resource", azure.DEVOPS_RESOURCE]
+    if profile.azure_tenant:
+        args += ["--tenant", profile.azure_tenant]
+    status = _probe("azure", args, env, rules=_AZURE_RULES)
+    if status.state != OK:
+        return status
+    user = azure.signed_in_user(profile)
+    if user and user.lower() != profile.azure_account.lower():
+        return AuthStatus(
+            "azure", REAUTH, _("logged in as {user}, expected {expected}", user=user, expected=profile.azure_account)
+        )
+    return AuthStatus("azure", OK, renewable=True)
+
+
+def check_azure_devops(profile: Profile) -> AuthStatus | None:
+    """Ask Azure DevOps whether the profile's PAT from the keychain still works."""
+    if not (profile.azdo_org and profile.azdo_pat):
+        return None
+    pat = azure.read_pat(profile)
+    if not pat:
+        return AuthStatus("azure-devops", MISSING, _("no PAT in the keychain for this profile"))
+    outcome, detail = azure.probe_pat(profile.azdo_org, pat)
+    if outcome == "ok":
+        return AuthStatus("azure-devops", OK)
+    return AuthStatus("azure-devops", REAUTH if outcome == "invalid" else UNKNOWN, detail)
+
+
 def check_profile(profile: Profile) -> list[AuthStatus]:
     return [
         s
-        for s in (check_gcloud(profile), check_adc(profile), check_gh(profile), check_aws(profile))
+        for s in (
+            check_gcloud(profile),
+            check_adc(profile),
+            check_gh(profile),
+            check_aws(profile),
+            check_azure(profile),
+            check_azure_devops(profile),
+        )
         if s is not None
     ]
 
@@ -393,6 +458,73 @@ def _aws_login(profile: Profile, console: Console, forced: bool = False) -> bool
     return True
 
 
+def _azure_login(profile: Profile, console: Console, forced: bool = False) -> bool:
+    console.print(
+        _("Opening the Microsoft login for '{account}' (profile {name})...", account=profile.azure_account, name=profile.name)
+    )
+    prompts.flush_stdin()
+    user, error = azure.login_azure(profile)
+    if error:
+        console.print(error)
+        return False
+    if user and user.lower() != profile.azure_account.lower():
+        console.print(
+            _(
+                "[yellow]az:[/yellow] signed in as {user}, but the profile expects {expected}; run the login again with the right account.",
+                user=user,
+                expected=profile.azure_account,
+            )
+        )
+        return False
+    console.print(_("[green]az:[/green] '{account}' reauthenticated", account=profile.azure_account))
+    return True
+
+
+def ask_and_store_pat(profile: Profile, console: Console) -> bool:
+    """Read a PAT without echo, validate it against the organization, keep it in the keychain."""
+    from . import keychain
+
+    if not keychain.available():
+        console.print(_("[red]No keychain found (macOS Keychain or Linux secret-tool); aparta never stores a PAT in a plain file.[/red]"))
+        return False
+    console.print(
+        _(
+            "[dim]Create the PAT at {url}/_usersSettings/tokens (scope Code: Read & write, plus what your agents need).[/dim]",
+            url=azure.org_url(profile.azdo_org),
+        )
+    )
+    while True:
+        pat = prompts.secret(_("Azure DevOps PAT for '{org}' (input hidden, empty = cancel):", org=profile.azdo_org))
+        if not pat:
+            return False
+        if not azure.valid_pat(pat):
+            console.print(_("[yellow]That does not look like a PAT (letters and digits only).[/yellow]"))
+            continue
+        outcome, detail = azure.probe_pat(profile.azdo_org, pat)
+        if outcome == "invalid":
+            console.print(_("[yellow]Azure DevOps refused this PAT: {detail}.[/yellow]", detail=detail))
+            continue
+        if outcome == "unknown" and not prompts.confirm(
+            _("Could not validate the PAT now ({detail}). Store it anyway?", detail=detail)
+        ):
+            continue
+        try:
+            azure.store_pat(profile.name, pat)
+        except keychain.KeychainError as exc:
+            console.print(_("[red]The keychain refused the PAT:[/red] {error}", error=exc))
+            return False
+        who = _(" (user {user})", user=detail) if outcome == "ok" and detail else ""
+        console.print(_("[green]azure devops:[/green] PAT stored in the keychain{who}", who=who))
+        return True
+
+
+def _azure_devops_login(profile: Profile, console: Console, forced: bool = False) -> bool:
+    if not sys.stdin.isatty():
+        console.print(_("Store the PAT with: aparta login {name} --provider azure-devops", name=profile.name))
+        return False
+    return ask_and_store_pat(profile, console)
+
+
 def _adc_step(profile: Profile, console: Console, forced: bool) -> bool:
     return _ensure_adc(profile, _gcloud_env(profile), console, announce_ok=True, force=forced)
 
@@ -440,6 +572,27 @@ CREDENTIALS: tuple[Credential, ...] = (
         lambda p: check_aws(p),
         lambda p, console, forced: _aws_login(p, console, forced),
         lambda p: _("[green]aws:[/green] profile '{name}' is still valid", name=p.aws_profile),
+    ),
+    Credential(
+        "azure",
+        lambda p: bool(p.azure_account),
+        lambda p: check_azure(p),
+        lambda p, console, forced: _azure_login(p, console, forced),
+        lambda p: _(
+            "[green]az:[/green] '{account}' is still valid; use `aparta login {name} --provider azure` to force a new login",
+            account=p.azure_account,
+            name=p.name,
+        ),
+    ),
+    Credential(
+        "azure-devops",
+        lambda p: bool(p.azdo_org and p.azdo_pat),
+        lambda p: check_azure_devops(p),
+        lambda p, console, forced: _azure_devops_login(p, console, forced),
+        lambda p: _(
+            "[green]azure devops:[/green] the PAT is still valid; use `aparta login {name} --provider azure-devops` to replace it",
+            name=p.name,
+        ),
     ),
 )
 

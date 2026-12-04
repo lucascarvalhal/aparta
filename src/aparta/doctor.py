@@ -16,6 +16,7 @@ from .agents import get_adapters
 from . import auth
 from .backends import print_notes
 from .backends.aws import aws_profile_exists
+from .backends.azure import apply_azure, devops_defaults_path, org_url
 from .backends.gcloud import apply_gcloud, has_adc
 from .backends.gh import apply_gh
 from .backends.git import reconcile_workspace_git
@@ -37,6 +38,7 @@ class IssueKind(str, Enum):
     ENV = "env"
     HUMAN = "human"
     AWS = "aws"
+    AZURE_DIR = "azure_dir"
 
     @property
     def manual(self) -> bool:
@@ -140,6 +142,25 @@ def _check_aws(profile: Profile) -> Findings:
     return [Row("aws", profile.aws_profile, ok, detail)], issues
 
 
+def _check_azure(profile: Profile) -> Findings:
+    if not (profile.azure_account or profile.azdo_org):
+        return [], []
+    target = profile.azure_config_dir
+    if not target.exists():
+        row = Row("az", str(target), False, _("config dir missing, run `aparta apply`"))
+        return [row], [Issue(IssueKind.AZURE_DIR, str(target))]
+    rows = [Row("az", target.name, True, _("isolated config dir"))]
+    issues: list[Issue] = []
+    if profile.azdo_org:
+        path = devops_defaults_path(profile)
+        expected = org_url(profile.azdo_org)
+        ok = path.exists() and expected in path.read_text()
+        rows.append(Row("Azure DevOps", _("organization"), ok, expected if ok else _("default organization not set, run `aparta apply`")))
+        if not ok:
+            issues.append(Issue(IssueKind.AZURE_DIR, str(path)))
+    return rows, issues
+
+
 def _check_credentials(profile: Profile) -> Findings:
     rows: list[Row] = []
     issues: list[Issue] = []
@@ -189,6 +210,7 @@ def _diagnose(profile: Profile) -> tuple[list[Row], bool, list[Issue]]:
         _check_gh(profile),
         _check_gcloud(profile),
         _check_aws(profile),
+        _check_azure(profile),
         _check_credentials(profile),
         _check_agents(profile, repos, profiles),
     ):
@@ -244,6 +266,9 @@ def fix_profile(profile: Profile, issues: list[Issue], writer: SafeWriter) -> bo
     if kinds & {IssueKind.GCLOUD_DIR, IssueKind.GCLOUD_ACCOUNT, IssueKind.GCLOUD_PROJECT}:
         print_notes(apply_gcloud(profile, writer), console, writer.verbose)
         done.append(_("gcloud: account and project reasserted"))
+    if IssueKind.AZURE_DIR in kinds:
+        print_notes(apply_azure(profile, writer), console, writer.verbose)
+        done.append(_("az: config dir and Azure DevOps defaults reapplied"))
     env_repos = sorted({issue.repo for issue in issues if issue.kind == IssueKind.ENV and issue.repo})
     if env_repos:
         touched = _reinject_env(profile, env_repos, writer)

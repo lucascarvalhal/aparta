@@ -13,7 +13,7 @@
   <b>English</b> | <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-**aparta** isolates your development accounts, git, GitHub CLI, gcloud, AWS, SSH keys, per project folder, and makes your terminal AI agents (Claude Code, Codex, Gemini CLI, Antigravity) use the right identity, always. *Aparta* is Portuguese for "set apart".
+**aparta** isolates your development accounts, git, GitHub CLI, gcloud, AWS, Azure and Azure DevOps, SSH keys, per project folder, and makes your terminal AI agents (Claude Code, Codex, Gemini CLI, Antigravity) use the right identity, always. *Aparta* is Portuguese for "set apart".
 
 <img src="https://raw.githubusercontent.com/lucascarvalhal/aparta/main/docs/demo.gif" alt="aparta demo" width="900">
 
@@ -90,7 +90,7 @@ aparta            # first run opens the wizard; later runs open a menu
 
 1. On the very first run, pick your language and whether updates should be automatic or manual.
 2. Pick which AI agents should receive per-project environment (Claude Code, Codex, Gemini CLI, Antigravity, opencode, or a generic `.envrc` via direnv).
-3. Pick which providers to configure (GitHub CLI, Google Cloud, AWS), or keep them all for a full sweep. git and SSH are always included.
+3. Pick which providers to configure (GitHub CLI, Google Cloud, AWS, Azure / Azure DevOps), or keep them all for a full sweep. git and SSH are always included.
 4. Choose **"Detect what I already use"** (recommended) or **"Start from zero"**.
 5. Confirm each suggested profile, name, folder, git e-mail, SSH key, remote alias and accounts all come pre-filled from the scan.
 6. Optionally adopt stray repos that live outside your profile folders (they keep their location; identity is applied locally via a git `include.path`).
@@ -129,9 +129,10 @@ Cloud sessions do not last forever: Google Workspace defaults to 16 hours for ne
 
 - **Silent renewal while it is possible.** As long as the refresh token lives, aparta renews the access token for you and you never notice anything.
 - **A warning before it hurts, not after.** The prompt always identifies the active workspace. When a provider exposes a non-renewable expiry, a countdown appears during the last 30 minutes. Automatically refreshed credentials are labeled renewable instead of showing a misleading timer. `APARTA_EXPIRY_WARNING_MINUTES` changes the threshold.
-- **One command that cannot land in the wrong place.** `aparta login` resolves the current worktree; `aparta login <workspace-or-profile>` works from anywhere. Login runs inside the selected profile's own scope, skips valid credentials, and `--provider gcloud|gh|adc|aws` targets one credential.
+- **One command that cannot land in the wrong place.** `aparta login` resolves the current worktree; `aparta login <workspace-or-profile>` works from anywhere. Login runs inside the selected profile's own scope, skips valid credentials, and `--provider gcloud|gh|adc|aws|azure|azure-devops` targets one credential.
 - **The ADC is checked the way the libraries see it.** gcloud holds a cached reauthentication proof, so its own probe can say "valid" while Terraform, Dataform and every SDK get `invalid_rapt` from a plain refresh. aparta probes the profile's application default credentials with that plain refresh, and `aparta login` creates or renews them inside the profile's scope. A workspace that does not enable ADC is not nagged; one that enables it is blocked until its isolated file exists.
 - **AWS is covered by the same principle.** The probe is the STS call every SDK makes; an expired SSO session is renewed with `aws sso login` in the profile's scope, and profiles on static keys are pointed at `aws configure`, the only thing that can refresh those.
+- **Azure and Azure DevOps too.** The az probe asks for an Azure DevOps token inside the profile's own config dir and confirms the signed-in user. The PAT probe asks Azure DevOps who the token belongs to, so an expired or revoked PAT shows up as soon as it stops working, with `aparta login <profile> --provider azure-devops` to store a new one.
 - **The warning shows up where the accident happens.** aparta installs a startup check through each agent's own mechanism, so the message appears inside Claude Code, Codex, Gemini CLI, Antigravity or opencode, not only when you run aparta yourself. The check reads a cache, so nothing waits on the network.
 
 Reauthentication itself cannot be automated: the browser step and the security key exist precisely to require a person. What aparta removes is the guessing, the wrong terminal and the surprise.
@@ -156,7 +157,7 @@ aparta run --profile work -- gcloud storage ls   # or name the profile explicitl
 eval "$(aparta env)"                   # the same variables as export lines, for scripts
 ```
 
-The workspace is resolved from the exact Git top-level, so sibling worktrees can safely use different profiles and providers. `--with-gh-token`, on both commands, additionally exports `GITHUB_TOKEN` read from the profile's gh, useful for Terraform's GitHub provider; it is opt-in because it materializes a keyring secret into the environment of every child process.
+The workspace is resolved from the exact Git top-level, so sibling worktrees can safely use different profiles and providers. `--with-gh-token`, on both commands, additionally exports `GITHUB_TOKEN` read from the profile's gh, useful for Terraform's GitHub provider; it is opt-in because it materializes a keyring secret into the environment of every child process. `--with-azure-pat` does the same for `AZURE_DEVOPS_EXT_PAT`, read from the keychain, for scripts and tools that only take a PAT.
 
 ## Two ways to separate gcloud
 
@@ -173,6 +174,8 @@ When a profile uses Google Cloud, the wizard asks how far the separation should 
 | GitHub CLI | copy of `~/.config/gh` to `~/.config/gh-<profile>` + `gh auth switch` inside the copy; selected via `GH_CONFIG_DIR` (tokens stay in your keyring, no re-login) |
 | gcloud | isolated mode (recommended): the profile's own config dir with its own credentials and ADC, selected via `CLOUDSDK_CONFIG`; light mode: a named configuration selected via `CLOUDSDK_ACTIVE_CONFIG_NAME` |
 | AWS | your existing named profiles in `~/.aws`; selected via `AWS_PROFILE`, honored by the CLI, every SDK, Terraform and the CDK |
+| Azure CLI | `~/.config/azure-<profile>`, selected via `AZURE_CONFIG_DIR`; it starts empty and `az login` runs inside it, so no other account's tokens are ever copied in. Extensions stay shared through `AZURE_EXTENSION_DIR`. The `az devops` extension uses this login first, and the profile's default organization and project live in the same folder |
+| Azure DevOps | SSH with the profile's key (the wizard generates RSA, the key type Azure DevOps documents), and HTTPS with a PAT kept in the OS keychain, never in a file: the workspace Git config routes `dev.azure.com` to `aparta git-credential`, which hands git the PAT only inside that profile's repos |
 | SSH | workspace Git config with a dedicated key and optional host-alias rewrite; the shell and agents also receive an exact `GIT_SSH_COMMAND` |
 | Stray repos | the same exact Git-dir binding as any other workspace, without moving the folder or writing a shared local identity |
 
@@ -202,7 +205,6 @@ Adding a new agent = dropping one file in `src/aparta/agents/` (auto-registered)
 
 Planned providers, in rough order:
 
-- Azure CLI: parallel config directories via `AZURE_CONFIG_DIR`
 - Kubernetes: per-profile kubeconfig via `KUBECONFIG`
 - Docker: per-profile context via `DOCKER_CONTEXT`
 - GitLab CLI (glab): parallel config directories via `GLAB_CONFIG_DIR`

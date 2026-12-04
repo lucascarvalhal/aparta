@@ -35,7 +35,7 @@ from .workspaces import (
     workspace_for_path,
 )
 
-QUIET_COMMANDS = frozenset({"update", "login", "check", "run", "env", "status", "hook"})
+QUIET_COMMANDS = frozenset({"update", "login", "check", "run", "env", "status", "hook", "git-credential"})
 WRITING_COMMANDS = frozenset({"apply", "add", "init", "doctor", "remove"})
 
 app = typer.Typer(
@@ -419,7 +419,7 @@ def add(
 @app.command(help=_("Reauthenticate the current workspace or an explicit target."))
 def login(
     profile_name: str = typer.Argument("", metavar="workspace|profile", help=_("Workspace or profile to reauthenticate (default: current workspace).")),
-    provider: str = typer.Option("", "--provider", help=_("Only this provider (gcloud, gh, adc or aws).")),
+    provider: str = typer.Option("", "--provider", help=_("Only this provider (gcloud, gh, adc, aws, azure or azure-devops).")),
 ) -> None:
     """Reauthenticate the current workspace or an explicit target."""
     from .auth import login_profile
@@ -459,7 +459,7 @@ def status(
     source = read_cached_status(profile) if shell else cached_check(profile)
     statuses = workspace_statuses(profile, set(providers), source)
     known = {item.provider for item in statuses}
-    expected_auth = set(providers).intersection({"gcloud", "adc", "github", "aws"})
+    expected_auth = set(providers).intersection({"gcloud", "adc", "github", "aws", "azure", "azure-devops"})
     blocked = any(item.needs_human for item in statuses)
     unknown = bool(expected_auth - known) or any(
         item.state != OK and not item.needs_human for item in statuses
@@ -531,6 +531,11 @@ def run(
         "--with-gh-token",
         help=_("Also export GITHUB_TOKEN from the profile's gh (opt-in: it exposes the token to child processes)."),
     ),
+    with_azure_pat: bool = typer.Option(
+        False,
+        "--with-azure-pat",
+        help=_("Also export AZURE_DEVOPS_EXT_PAT from the keychain (opt-in: it exposes the PAT to child processes)."),
+    ),
 ) -> None:
     """Run a command with the profile's environment, exactly as the agents get it."""
     from .runner import run_in_profile, run_in_workspace
@@ -541,10 +546,10 @@ def run(
     if not command:
         _fail(_("[red]Nothing to run.[/red] Usage: aparta run -- <command> [args...]"), code=2)
     if profile_name:
-        code = run_in_profile(_resolve_profile(profile_name), command, with_gh_token)
+        code = run_in_profile(_resolve_profile(profile_name), command, with_gh_token, with_azure_pat)
     else:
         workspace, profile = _current_workspace()
-        code = run_in_workspace(profile, workspace, command, with_gh_token)
+        code = run_in_workspace(profile, workspace, command, with_gh_token, with_azure_pat)
     raise typer.Exit(code)
 
 
@@ -556,6 +561,11 @@ def env(
         "--with-gh-token",
         help=_("Also export GITHUB_TOKEN from the profile's gh (opt-in: it exposes the token to child processes)."),
     ),
+    with_azure_pat: bool = typer.Option(
+        False,
+        "--with-azure-pat",
+        help=_("Also export AZURE_DEVOPS_EXT_PAT from the keychain (opt-in: it exposes the PAT to child processes)."),
+    ),
     activate: bool = typer.Option(
         False,
         "--activate",
@@ -564,7 +574,7 @@ def env(
 ) -> None:
     """Print export lines for scripts: eval "$(aparta env)"."""
 
-    from .runner import export_lines, profile_env, with_github_token
+    from .runner import export_lines, profile_env, with_azure_devops_pat, with_github_token
 
     if activate:
         from .shell import activation_lines
@@ -576,15 +586,43 @@ def env(
         return
 
     if profile_name:
-        selected = profile_env(_resolve_profile(profile_name), with_gh_token)
+        selected = profile_env(_resolve_profile(profile_name), with_gh_token, with_azure_pat)
     else:
         workspace, profile = _current_workspace()
         selected = workspace_env(workspace, profile)
         if with_gh_token and "github" in workspace.providers:
             with_github_token(selected, profile)
+        if with_azure_pat and "azure-devops" in workspace.providers:
+            with_azure_devops_pat(selected, profile)
     lines = export_lines(selected)
     if lines:
         print(lines)
+
+
+@app.command("git-credential", hidden=True)
+def git_credential(
+    profile_name: str = typer.Argument(...),
+    action: str = typer.Argument("get"),
+) -> None:
+    """git credential helper: answers `get` for Azure DevOps hosts with the profile's PAT."""
+    import sys
+
+    from .backends.azure import credential_response
+
+    if action != "get":
+        return
+    profile = load_profiles().get(profile_name)
+    if profile is None:
+        return
+    request: dict[str, str] = {}
+    for line in sys.stdin:
+        line = line.rstrip("\n")
+        if not line:
+            break
+        key, _sep, value = line.partition("=")
+        request[key] = value
+    for key, value in credential_response(profile, request).items():
+        print(f"{key}={value}")
 
 
 @app.command(hidden=True)

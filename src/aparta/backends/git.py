@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ..fsutil import SafeWriter, tilde
 from ..config import config_dir
-from ..profiles import Profile
+from ..profiles import GITCONFIG_PROVIDERS, Profile
 from ..workspaces import Workspace, git_output, known_workspaces
 
 
@@ -84,7 +84,27 @@ def render_workspace_gitconfig(profile: Profile, workspace: Workspace) -> str:
                 f"\tinsteadOf = git@{profile.git_host}:",
             ]
         )
+    if "azure-devops" in selected and profile.azdo_org and profile.azdo_pat:
+        lines.extend(render_devops_credential(profile))
     return "\n".join(lines) + "\n"
+
+
+def devops_credential_hosts(profile: Profile) -> list[str]:
+    return ["https://dev.azure.com", f"https://{profile.azdo_org}.visualstudio.com"]
+
+
+def render_devops_credential(profile: Profile) -> list[str]:
+    """Credential sections that reset other helpers and answer with the profile's PAT from the keychain."""
+    lines: list[str] = []
+    for url in devops_credential_hosts(profile):
+        lines.extend(
+            [
+                f'[credential "{url}"]',
+                "\thelper =",
+                f"\thelper = !aparta git-credential {profile.name}",
+            ]
+        )
+    return lines
 
 
 def _absolute_gitdir(repo: Path) -> str | None:
@@ -158,7 +178,7 @@ def reconcile_workspace_git(
 
     for repo, workspace in sorted(candidates.items(), key=lambda item: str(item[0])):
         selected = set(workspace.providers)
-        if not selected.intersection({"git", "ssh"}):
+        if not selected.intersection(GITCONFIG_PROVIDERS):
             continue
         profile = profiles[workspace.profile]
         generated = workspace.gitconfig_path

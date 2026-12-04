@@ -33,7 +33,7 @@ def test_ask_ssh_uses_suggested_key(monkeypatch):
 def test_ask_ssh_generates_new_key(monkeypatch):
     monkeypatch.setattr(prompts, "choose", lambda *a, **kw: wizard.NEW_SSH_KEY)
     monkeypatch.setattr(wizard, "list_ssh_keys", lambda: [])
-    monkeypatch.setattr(wizard, "generate_ssh_key", lambda name, dry_run: "/new/key")
+    monkeypatch.setattr(wizard, "generate_ssh_key", lambda name, dry_run, kind="ed25519": "/new/key")
     monkeypatch.setattr(wizard, "_ask_ssh_alias", lambda key, suggested: "")
 
     profile = _profile()

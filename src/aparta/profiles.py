@@ -6,7 +6,15 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .config import config_dir, gcloud_config_dir, gh_config_dir, load_table, save_table
+from .config import (
+    azure_config_dir,
+    azure_extension_dir,
+    config_dir,
+    gcloud_config_dir,
+    gh_config_dir,
+    load_table,
+    save_table,
+)
 from .fsutil import SafeWriter
 
 
@@ -46,6 +54,9 @@ MANAGED_ENV_KEYS = (
     "AWS_CONFIG_FILE",
     "AWS_WEB_IDENTITY_TOKEN_FILE",
     "AWS_ROLE_ARN",
+    "AZURE_CONFIG_DIR",
+    "AZURE_EXTENSION_DIR",
+    "AZURE_DEVOPS_EXT_PAT",
     "GIT_CONFIG_GLOBAL",
     "GIT_CONFIG_COUNT",
     "GIT_CONFIG_KEY_0",
@@ -59,6 +70,8 @@ MANAGED_ENV_KEYS = (
     "GIT_COMMITTER_NAME",
     "GIT_COMMITTER_EMAIL",
 )
+
+GITCONFIG_PROVIDERS = frozenset({"git", "ssh", "azure-devops"})
 
 MANAGED_ENV_PREFIXES = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
 
@@ -88,6 +101,11 @@ class Profile:
     gcloud_project: str = ""
     gcloud_isolated: bool = False
     aws_profile: str = ""
+    azure_account: str = ""
+    azure_tenant: str = ""
+    azdo_org: str = ""
+    azdo_project: str = ""
+    azdo_pat: bool = False
     agents: list[str] = field(default_factory=lambda: ["claude-code"])
     applied_with: str = ""
     adopted_repos: list[str] = field(default_factory=list)
@@ -112,6 +130,10 @@ class Profile:
     def gcloud_config_dir(self) -> Path:
         return gcloud_config_dir(self.name)
 
+    @property
+    def azure_config_dir(self) -> Path:
+        return azure_config_dir(self.name)
+
     def provider_env(self) -> dict[str, dict[str, str]]:
         """The variables each configured provider stands for; a provider absent here is not configured."""
         providers: dict[str, dict[str, str]] = {"git": {}}
@@ -135,6 +157,13 @@ class Profile:
             providers["gcloud"] = gcloud
         if self.aws_profile:
             providers["aws"] = {"AWS_PROFILE": self.aws_profile}
+        if self.azure_account or self.azdo_org:
+            providers["azure"] = {
+                "AZURE_CONFIG_DIR": str(self.azure_config_dir),
+                "AZURE_EXTENSION_DIR": str(azure_extension_dir()),
+            }
+        if self.azdo_org and self.azdo_pat:
+            providers["azure-devops"] = {}
         return providers
 
     @property

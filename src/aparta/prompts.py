@@ -64,6 +64,13 @@ def text(question: str, default: str = "", validate=None) -> str:
     return _answer(questionary.text(question, default=default, validate=validate, qmark="")).strip()
 
 
+def secret(question: str) -> str:
+    """Hidden input, for tokens that must not echo on screen."""
+    import questionary
+
+    return _answer(questionary.password(question, qmark="")).strip()
+
+
 def path(question: str, default: str = "") -> str:
     import questionary
 

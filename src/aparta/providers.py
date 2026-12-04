@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .profiles import Profile
+from .profiles import GITCONFIG_PROVIDERS, Profile
 from .workspaces import Workspace, git_output
 
 
@@ -10,6 +10,10 @@ PROVIDER_ALIASES = {
     "gh": "github",
     "google": "gcloud",
     "google-cloud": "gcloud",
+    "az": "azure",
+    "azdo": "azure-devops",
+    "ado": "azure-devops",
+    "devops": "azure-devops",
 }
 KNOWN_PROVIDERS = {
     "git",
@@ -18,10 +22,12 @@ KNOWN_PROVIDERS = {
     "gcloud",
     "adc",
     "aws",
+    "azure",
+    "azure-devops",
 }
 
 
-PROVIDER_LABELS = {"gcloud": "gcloud", "adc": "ADC", "github": "gh", "aws": "aws"}
+PROVIDER_LABELS = {"gcloud": "gcloud", "adc": "ADC", "github": "gh", "aws": "aws", "azure": "az", "azure-devops": "Azure DevOps"}
 
 
 def provider_label(provider: str) -> str:
@@ -48,6 +54,8 @@ _MISSING = {
     "gcloud": "has no gcloud account configured",
     "adc": "has no gcloud account configured",
     "aws": "has no AWS profile configured",
+    "azure": "has no Azure account configured",
+    "azure-devops": "has no Azure DevOps PAT configured",
 }
 
 
@@ -70,7 +78,7 @@ def workspace_env(workspace: Workspace, profile: Profile) -> dict[str, str]:
     selected = set(canonical_providers(workspace.providers))
     configured = profile.provider_env()
     env: dict[str, str] = {}
-    if selected.intersection({"git", "ssh"}):
+    if selected.intersection(GITCONFIG_PROVIDERS):
         gitdir = git_output("rev-parse", "--absolute-git-dir", repo=workspace.root_path)
         key = f"includeIf.gitdir:{gitdir}.path" if gitdir else "include.path"
         env.update(
@@ -80,7 +88,7 @@ def workspace_env(workspace: Workspace, profile: Profile) -> dict[str, str]:
                 "GIT_CONFIG_VALUE_0": str(workspace.gitconfig_path),
             }
         )
-    for provider in ("ssh", "github", "gcloud", "adc", "aws"):
+    for provider in ("ssh", "github", "gcloud", "adc", "aws", "azure"):
         if provider in selected:
             env.update(configured.get(provider, {}))
     return env

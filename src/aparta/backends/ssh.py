@@ -52,16 +52,19 @@ def list_ssh_host_aliases(config: Path | None = None) -> list[SshHost]:
     return [SshHost(**h) for h in hosts if h["hostname"] and h["alias"] != h["hostname"]]
 
 
-def key_path(profile_name: str) -> Path:
-    return Path.home() / ".ssh" / f"id_ed25519_{profile_name}"
+KEY_TYPES = {"ed25519": ["-t", "ed25519"], "rsa": ["-t", "rsa", "-b", "4096"]}
 
 
-def create_key(key: Path, comment: str) -> str:
-    """Generate an ed25519 key without passphrase; '' on success, else the error."""
+def key_path(profile_name: str, kind: str = "ed25519") -> Path:
+    return Path.home() / ".ssh" / f"id_{kind}_{profile_name}"
+
+
+def create_key(key: Path, comment: str, kind: str = "ed25519") -> str:
+    """Generate a key without passphrase (RSA where Azure DevOps needs it); '' on success, else the error."""
     key.parent.mkdir(mode=0o700, exist_ok=True)
     try:
         r = subprocess.run(
-            ["ssh-keygen", "-t", "ed25519", "-f", str(key), "-N", "", "-C", comment],
+            ["ssh-keygen", *KEY_TYPES[kind], "-f", str(key), "-N", "", "-C", comment],
             capture_output=True,
             text=True,
             timeout=60,

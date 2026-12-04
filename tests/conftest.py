@@ -1,4 +1,4 @@
-"""Deterministic test environment: English, no update checks, no shell-hook variables."""
+"""Deterministic test environment: English, no update checks, no shell-hook variables, no real keychain."""
 
 import os
 
@@ -12,3 +12,10 @@ def english_ui(monkeypatch):
     for key in list(os.environ):
         if key.startswith(("GIT_CONFIG_", "APARTA_WORKSPACE", "APARTA_PROFILE", "APARTA_PROVIDERS")):
             monkeypatch.delenv(key, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_real_keychain(monkeypatch):
+    from aparta import keychain
+
+    monkeypatch.setattr(keychain, "_backend", lambda: "")

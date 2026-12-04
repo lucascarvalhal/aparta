@@ -9,12 +9,13 @@ from rich.console import Console
 from .agents import get_adapters
 from .backends import Note, print_notes
 from .backends.aws import apply_aws
+from .backends.azure import apply_azure
 from .backends.gcloud import apply_gcloud
 from .backends.gh import apply_gh
 from .fsutil import SafeWriter
 from .i18n import _
 from . import __version__
-from .profiles import MANAGED_ENV_KEYS, Profile, load_profiles, save_profiles
+from .profiles import GITCONFIG_PROVIDERS, MANAGED_ENV_KEYS, Profile, load_profiles, save_profiles
 from .providers import workspace_env
 from .shell import install_for_current_shell
 from .workspaces import Workspace, load_workspaces, nested_profile_roots, profile_repos, workspace_for_path
@@ -25,6 +26,7 @@ BACKENDS: list[tuple[str, Callable[[Profile, SafeWriter], list[Note]]]] = [
     ("gh", apply_gh),
     ("gcloud", apply_gcloud),
     ("aws", apply_aws),
+    ("azure", apply_azure),
 ]
 
 
@@ -38,7 +40,7 @@ def apply_workspace_agents(
 
     env = workspace_env(workspace, profile)
     before = len(writer.changes)
-    if set(workspace.providers).intersection({"git", "ssh"}):
+    if set(workspace.providers).intersection(GITCONFIG_PROVIDERS):
         writer.write_text(
             workspace.gitconfig_path,
             render_workspace_gitconfig(profile, workspace),

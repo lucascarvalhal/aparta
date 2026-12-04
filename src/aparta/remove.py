@@ -8,6 +8,7 @@ from pathlib import Path
 from rich.console import Console
 
 from .agents import get_adapters
+from .backends.azure import forget_pat
 from .backends.gcloud import configuration_exists
 from .backends.git import (
     context_gitconfig_path,
@@ -75,6 +76,14 @@ def remove_profile(profile: Profile, writer: SafeWriter, home: Path | None = Non
     writer.remove_file(context_gitconfig_path(profile, home))
 
     writer.remove_dir(profile.gh_config_dir)
+
+    if profile.azure_account or profile.azdo_org:
+        writer.remove_dir(profile.azure_config_dir)
+    if profile.azdo_pat:
+        if writer.dry_run:
+            console.print(_("[yellow]--dry-run[/yellow] would delete the Azure DevOps PAT of '{name}' from the keychain", name=profile.name))
+        elif forget_pat(profile.name):
+            console.print(_("[green]azure devops:[/green] PAT removed from the keychain"))
 
     if profile.gcloud_isolated:
         writer.remove_dir(profile.gcloud_config_dir)

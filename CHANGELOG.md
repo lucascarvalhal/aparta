@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Azure and Azure DevOps provider. Each profile gets its own Azure CLI
+  folder (`AZURE_CONFIG_DIR`), which starts empty and is signed into with
+  `az login` inside it, so no other account's tokens are copied in; the
+  `az devops` default organization and project live there too.
+- Azure DevOps over SSH and HTTPS. The wizard generates an RSA key for
+  profiles that use Azure (the key type Azure DevOps documents) and points
+  to where the public key goes. For HTTPS the PAT is kept in the OS keychain
+  (macOS Keychain or Linux Secret Service), never in a file, and the
+  workspace Git config hands it to git through `aparta git-credential` only
+  inside that profile's repos.
+- `aparta check`, `doctor`, `status` and `login` cover the az session and
+  the PAT; `--provider azure|azure-devops` targets either one, and
+  `aparta remove` deletes the folder and the keychain entry.
+- `aparta run --with-azure-pat` and `aparta env --with-azure-pat` export
+  `AZURE_DEVOPS_EXT_PAT` on request, for scripts that only take a PAT.
+
 ## [0.9.3] - 2026-09-20
 
 ### Changed

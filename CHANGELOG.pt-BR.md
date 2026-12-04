@@ -8,6 +8,24 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Adicionado
+
+- Provedor Azure e Azure DevOps. Cada perfil ganha uma pasta própria do
+  Azure CLI (`AZURE_CONFIG_DIR`), que nasce vazia e recebe o `az login` lá
+  dentro, então token de outra conta nunca é copiado para ela; a
+  organização e o projeto padrão do `az devops` também ficam ali.
+- Azure DevOps por SSH e por HTTPS. O assistente gera chave RSA para os
+  perfis que usam Azure (o tipo de chave documentado pelo Azure DevOps) e
+  mostra onde cadastrar a chave pública. Para HTTPS, o PAT fica no keychain
+  do sistema (Keychain do macOS ou Secret Service no Linux), nunca em
+  arquivo, e a configuração Git do workspace entrega o PAT ao git pelo
+  `aparta git-credential` só dentro dos repos daquele perfil.
+- `aparta check`, `doctor`, `status` e `login` cobrem a sessão do az e o
+  PAT; `--provider azure|azure-devops` mira cada um, e o `aparta remove`
+  apaga a pasta e a entrada do keychain.
+- `aparta run --with-azure-pat` e `aparta env --with-azure-pat` exportam o
+  `AZURE_DEVOPS_EXT_PAT` quando você pede, para scripts que só aceitam PAT.
+
 ## [0.9.3] - 2026-09-20
 
 ### Mudado

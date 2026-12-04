@@ -32,6 +32,15 @@ def gcloud_config_dir(profile_name: str, config_root: Path | None = None) -> Pat
     return (config_root or config_home()) / f"gcloud-{profile_name}"
 
 
+def azure_config_dir(profile_name: str, config_root: Path | None = None) -> Path:
+    return (config_root or config_home()) / f"azure-{profile_name}"
+
+
+def azure_extension_dir() -> Path:
+    """Where the Azure CLI keeps extensions by default; shared code, no identity."""
+    return Path.home() / ".azure" / "cliextensions"
+
+
 def setting_path(name: str) -> Path:
     return config_dir() / name
 
