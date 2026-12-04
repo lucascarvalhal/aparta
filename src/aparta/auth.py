@@ -16,6 +16,7 @@ from enum import Enum
 from pathlib import Path
 
 from rich.console import Console
+from rich.markup import escape
 
 from .backends import azure
 from .backends.aws import aws_sso_expiry, is_sso_profile
@@ -437,24 +438,33 @@ def _interactive_quiet(args: list[str], env: dict[str, str]) -> bool:
 
 
 WEB_REAUTH_MARKER = "to complete reauthentication"
-_GCLOUD_HINT_LINES = ("ERROR: (gcloud", "Please run:", "$ gcloud auth", WEB_REAUTH_MARKER)
 
 
 def _run_reauth(args: list[str], env: dict[str, str]) -> tuple[bool, str]:
-    """Run with the terminal on stdin so gcloud can ask for the password; echo its messages except the login hint."""
+    """Run with the terminal on stdin so gcloud can ask for the password; echo its prompts, keep its error block for aparta to explain."""
     prompts.flush_stdin()
     try:
         process = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     except FileNotFoundError:
         return False, ""
     captured: list[str] = []
+    in_error = False
     assert process.stderr is not None
     for line in process.stderr:
         captured.append(line)
-        if line.strip() and not any(hint in line for hint in _GCLOUD_HINT_LINES):
+        in_error = in_error or line.startswith("ERROR:")
+        if not in_error and line.strip():
             sys.stderr.write(line)
             sys.stderr.flush()
     return process.wait() == 0, "".join(captured)
+
+
+def _gcloud_failure_reason(output: str) -> str:
+    """The reason gcloud gives after 'problem refreshing your current auth tokens:', on one line."""
+    for line in output.splitlines():
+        if "auth tokens:" in line:
+            return line.split("auth tokens:", 1)[1].strip().rstrip(".")
+    return ""
 
 
 def _remember_web_reauth(profile: Profile) -> None:
@@ -490,6 +500,16 @@ def _gcloud_terminal_reauth(profile: Profile, console: Console) -> bool:
                     account=profile.gcloud_account,
                 )
             )
+        elif output.strip():
+            console.print(
+                _(
+                    "[yellow]gcloud:[/yellow] the login of {account} ended for good (the organization caps how long a session lasts, or the access was revoked), so only a new browser login renews it.",
+                    account=profile.gcloud_account,
+                )
+            )
+            reason = _gcloud_failure_reason(output)
+            if reason:
+                console.print(f"[dim]gcloud: {escape(reason)}[/dim]")
         return False
     status = check_gcloud(profile)
     return status is not None and status.state == OK
@@ -522,10 +542,7 @@ def _gcloud_login(profile: Profile, console: Console, forced: bool) -> bool:
                 account=profile.gcloud_account,
             )
         )
-    elif sys.stdin.isatty():
-        console.print(
-            _("[yellow]gcloud:[/yellow] the password was not enough (credential revoked or the organization requires the browser); opening the browser login.")
-        )
+
     if not _gcloud_browser_login(profile, profile.gcloud_account, console):
         return False
     console.print(_("[green]gcloud:[/green] '{account}' reauthenticated", account=profile.gcloud_account))

@@ -242,3 +242,26 @@ def test_a_wrong_password_is_not_mistaken_for_sso(tty, calls):
     profile = _gcloud_profile()
     auth._gcloud_login(profile, auth.Console(), False)
     assert profile.gcloud_web_reauth is False
+
+
+REVOKED_ERROR = (
+    "ERROR: (gcloud.auth.print-access-token) There was a problem refreshing your current auth tokens: "
+    "('invalid_grant: Token has been expired or revoked.', {'error': 'invalid_grant'})\n"
+    "Please run:\n\n  $ gcloud auth login\n\nto obtain new credentials.\n\n"
+    "If you have already logged in with a different account, run:\n\n  $ gcloud config set account ACCOUNT\n\n"
+    "to select an already authenticated account to use.\n"
+)
+
+
+def test_an_ended_session_is_explained_once_and_gclouds_block_hidden(tty, calls, capsys):
+    seen, responses = calls
+    responses[("gcloud", "auth", "print-access-token")] = (1, REVOKED_ERROR)
+    profile = _gcloud_profile()
+    assert auth._gcloud_login(profile, auth.Console(), False) is True
+    captured = capsys.readouterr()
+    assert "config set account" not in captured.err
+    assert "to obtain new credentials" not in captured.err
+    assert "ended for good" in captured.out
+    assert "invalid_grant" in captured.out
+    assert profile.gcloud_web_reauth is False
+    assert ["gcloud", "auth", "login", "ana@eneva.example"] in _commands(seen)
