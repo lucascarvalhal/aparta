@@ -21,7 +21,10 @@ from .profiles import load_profiles
 
 console = Console()
 
-CHECK_INTERVAL_SECONDS = 24 * 60 * 60
+CHECK_INTERVAL_SECONDS = 60 * 60
+BACKGROUND_INTERVAL_SECONDS = 10 * 60
+UPDATER_LABEL = "dev.aparta.updater"
+NOTICE_SETTING = "updated-notice"
 PYPI_URL = "https://pypi.org/pypi/aparta/json"
 UPDATE_MODES = ("auto", "manual", "off")
 
@@ -36,6 +39,9 @@ def update_mode() -> str:
 
 def set_update_mode(mode: str) -> None:
     write_setting("updates", mode)
+    from .fsutil import SafeWriter
+
+    ensure_updater(SafeWriter(dry_run=False, verbose=False))
 
 
 def update_mode_saved() -> bool:
@@ -60,13 +66,13 @@ def _is_newer(latest: str, current: str) -> bool:
     return bool(parse(latest)) and parse(latest) > parse(current)
 
 
-def check_for_update(force: bool = False) -> str:
-    """Newest version when an update exists, '' otherwise. Cached daily."""
+def check_for_update(force: bool = False, max_age: int = CHECK_INTERVAL_SECONDS) -> str:
+    """Newest version when an update exists, '' otherwise. Cached for `max_age` seconds."""
     if update_mode() == "off" and not force:
         return ""
     now = time.time()
     data = {} if force else read_json("update-check.json")
-    if now - data.get("checked_at", 0) < CHECK_INTERVAL_SECONDS:
+    if now - data.get("checked_at", 0) < max_age:
         latest = data.get("latest", "")
         return latest if _is_newer(latest, __version__) else ""
     latest = fetch_latest_version()
@@ -174,3 +180,88 @@ def notify_or_autoupdate() -> None:
             latest=latest,
             current=__version__,
         ))
+
+
+def background_capable() -> bool:
+    """Only installs aparta owns in place: never a development checkout, never a uvx/npx cache."""
+    return detect_install_method() in ("uv-tool", "pipx") and shutil.which("aparta") is not None
+
+
+def updater_command() -> list[str]:
+    return [shutil.which("aparta") or "aparta", "update", "--background"]
+
+
+def updater_log() -> Path:
+    from .config import config_dir
+
+    return config_dir() / "update.log"
+
+
+def ensure_updater(writer) -> list:
+    """Keep the launchd updater installed exactly while automatic updates are on."""
+    from . import service
+    from .backends import Note
+
+    if not service.services_managed() or writer.dry_run or not service.uses_launchd():
+        return []
+    if update_mode() == "auto" and background_capable():
+        plist = service.render_plist(
+            UPDATER_LABEL, updater_command(), updater_log(), interval=BACKGROUND_INTERVAL_SECONDS
+        )
+        error = service.load_agent(UPDATER_LABEL, plist, writer)
+        if error:
+            return [Note("warn", _("[yellow]warning:[/yellow] the automatic updater did not start: {error}", error=error))]
+        return []
+    service.unload_agent(UPDATER_LABEL, writer)
+    return []
+
+
+def _locked() -> bool:
+    """True when another background update is running; otherwise take the lock."""
+    from . import service
+
+    lock = read_json("update-lock.json")
+    if service.pid_alive(lock.get("pid")) and time.time() - lock.get("at", 0) < 30 * 60:
+        return True
+    write_json("update-lock.json", {"pid": os.getpid(), "at": time.time()})
+    return False
+
+
+def background_update() -> None:
+    """One unattended round: check PyPI, upgrade in place and leave a notice for the next command."""
+    if update_mode() != "auto" or not background_capable() or _locked():
+        return
+    try:
+        latest = check_for_update(max_age=BACKGROUND_INTERVAL_SECONDS)
+        if latest and run_update(latest) and installed_version() == latest:
+            write_setting(NOTICE_SETTING, latest)
+    finally:
+        write_json("update-lock.json", {})
+
+
+def kick_background() -> None:
+    """Without launchd, the agents' session hook starts a background round when the last check is stale."""
+    from . import service
+
+    if not service.services_managed() or service.uses_launchd():
+        return
+    if update_mode() != "auto" or not background_capable():
+        return
+    if time.time() - read_json("update-check.json").get("checked_at", 0) < BACKGROUND_INTERVAL_SECONDS:
+        return
+    updater_log().parent.mkdir(parents=True, exist_ok=True)
+    with open(updater_log(), "a") as log:
+        subprocess.Popen(
+            updater_command(), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True
+        )
+
+
+def pop_update_notice() -> str:
+    """The version a background round installed, shown once by the next interactive command."""
+    version = read_setting(NOTICE_SETTING)
+    if version:
+        try:
+            setting_path(NOTICE_SETTING).unlink()
+        except OSError:
+            pass
+    return version if version == __version__ else ""

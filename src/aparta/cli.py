@@ -91,7 +91,11 @@ def main(
         raise typer.Exit()
     ctx.obj = {"dry_run": dry_run, "verbose": verbose}
     if ctx.invoked_subcommand not in QUIET_COMMANDS:
-        from .updates import notify_or_autoupdate
+        from .updates import notify_or_autoupdate, pop_update_notice
+
+        updated = pop_update_notice()
+        if updated:
+            console.print(_("[dim]aparta was updated automatically to {version}.[/dim]", version=updated))
 
         notify_or_autoupdate()
         _warn_about_credentials()
@@ -364,8 +368,14 @@ def fallback(
 
 
 @app.command(help=_("Update aparta to the latest release."))
-def update() -> None:
-    from .updates import check_for_update, run_update
+def update(
+    background: bool = typer.Option(False, "--background", hidden=True),
+) -> None:
+    from .updates import background_update, check_for_update, run_update
+
+    if background:
+        background_update()
+        return
 
     latest = check_for_update(force=True)
     if not latest:
@@ -731,8 +741,10 @@ def check(
     """Check the credentials of every profile, quiet when all is well."""
     from .auth import OK, cached_check
     from .bridge import start_on_demand
+    from .updates import kick_background
 
     start_on_demand()
+    kick_background()
 
     profiles = load_profiles()
     if not profiles:

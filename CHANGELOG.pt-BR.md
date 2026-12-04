@@ -8,6 +8,15 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Mudado
+
+- As atualizações automáticas chegam em até uns dez minutos depois da
+  release, em vez de até um dia depois. No macOS um agente do launchd
+  confere a cada dez minutos; nos outros sistemas o hook de início de sessão
+  dos agentes dispara a mesma rodada em segundo plano. O próximo comando
+  avisa qual versão foi instalada. Só instalações via `uv tool` e `pipx` se
+  atualizam sozinhas, e o modo manual passa a conferir de hora em hora.
+
 ## [0.10.0] - 2026-12-04
 
 ### Adicionado

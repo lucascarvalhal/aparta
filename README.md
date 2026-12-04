@@ -76,7 +76,7 @@ pip install aparta    # plain pip, goes into the active environment
 npx aparta-cli        # Node ecosystem launcher (needs uv or pipx installed)
 ```
 
-Upgrading later: just run `aparta update`, it detects how aparta was installed and runs the right upgrade. aparta also tells you when a new version is out (checked at most once a day), and the wizard's first run asks whether you prefer automatic or manual updates; `APARTA_UPDATES=off` disables the check entirely. Shell autocompletion: `aparta --install-completion`.
+Upgrading later: just run `aparta update`, it detects how aparta was installed and runs the right upgrade. The wizard's first run asks whether you prefer automatic or manual updates. In automatic mode a new release is installed within about ten minutes of being published: a launchd agent checks every ten minutes on macOS, and elsewhere the agents' session hook does the same; profiles are reapplied right after and the next command tells you the new version. This only happens for `uv tool` and `pipx` installs. In manual mode aparta tells you when a new version is out (checked at most once an hour); `APARTA_UPDATES=off` disables the check entirely. Shell autocompletion: `aparta --install-completion`.
 
 ## Languages
 

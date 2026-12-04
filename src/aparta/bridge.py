@@ -12,13 +12,12 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from xml.sax.saxutils import escape
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__
+from . import __version__, service
 from .backends import Note
 from .config import bridge_enabled, config_dir, read_json, write_json
 from .fsutil import SafeWriter
@@ -261,8 +260,12 @@ def serve() -> None:
 
 
 def service_managed() -> bool:
-    """APARTA_BRIDGE_SERVICE=off leaves the background service alone, which the tests rely on."""
-    return bridge_enabled() and os.environ.get("APARTA_BRIDGE_SERVICE", "").lower() != "off"
+    """APARTA_BRIDGE_SERVICE=off (or APARTA_SERVICES=off) leaves the background service alone."""
+    return (
+        bridge_enabled()
+        and service.services_managed()
+        and os.environ.get("APARTA_BRIDGE_SERVICE", "").lower() != "off"
+    )
 
 
 def serve_command() -> list[str]:
@@ -270,73 +273,32 @@ def serve_command() -> list[str]:
 
 
 def plist_path() -> Path:
-    return Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+    return service.agent_path(LABEL)
 
 
 def log_path() -> Path:
     return config_dir() / "bridge.log"
 
 
-def service_path() -> str:
-    """The PATH the service runs with: the installing shell's, so gcloud resolves as it does for you."""
-    return os.environ.get("PATH") or "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-
-
 def render_plist() -> str:
-    args = "\n".join(f"\t\t<string>{escape(arg)}</string>" for arg in serve_command())
-    return f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-\t<key>Label</key>
-\t<string>{LABEL}</string>
-\t<key>ProgramArguments</key>
-\t<array>
-{args}
-\t</array>
-\t<key>EnvironmentVariables</key>
-\t<dict>
-\t\t<key>PATH</key>
-\t\t<string>{escape(service_path())}</string>
-\t</dict>
-\t<key>RunAtLoad</key>
-\t<true/>
-\t<key>KeepAlive</key>
-\t<true/>
-\t<key>StandardErrorPath</key>
-\t<string>{log_path()}</string>
-\t<key>StandardOutPath</key>
-\t<string>{log_path()}</string>
-</dict>
-</plist>
-"""
+    return service.render_plist(LABEL, serve_command(), log_path())
 
 
 def _uses_launchd() -> bool:
-    return sys.platform == "darwin" and shutil.which("launchctl") is not None
+    return service.uses_launchd()
 
 
 def _launchctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["launchctl", *args], capture_output=True, text=True, timeout=30)
+    return service.launchctl(*args)
 
 
 def read_state() -> dict:
     return read_json(STATE_FILE)
 
 
-def _pid_alive(pid: object) -> bool:
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    return True
-
-
 def running_state() -> dict | None:
     state = read_state()
-    return state if _pid_alive(state.get("pid")) else None
+    return state if service.pid_alive(state.get("pid")) else None
 
 
 def ensure_running(writer: SafeWriter) -> list[Note]:

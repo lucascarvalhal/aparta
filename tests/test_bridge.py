@@ -294,6 +294,7 @@ def test_plist_carries_the_installing_path(monkeypatch):
 
 def test_a_changed_plist_restarts_a_running_service(monkeypatch):
     monkeypatch.delenv("APARTA_BRIDGE_SERVICE", raising=False)
+    monkeypatch.delenv("APARTA_SERVICES", raising=False)
     monkeypatch.setattr(bridge, "load_profiles", lambda: {"eneva": _profile()})
     monkeypatch.setattr(bridge, "_uses_launchd", lambda: True)
     monkeypatch.setattr(bridge, "running_state", lambda: {"pid": 1, "version": bridge.__version__})

@@ -144,6 +144,9 @@ def apply_profile(
     from .bridge import ensure_running
 
     print_notes(ensure_running(writer), console, writer.verbose)
+    from .updates import ensure_updater
+
+    print_notes(ensure_updater(writer), console, writer.verbose)
 
     if not writer.dry_run:
         _stamp_version(profile, writer)

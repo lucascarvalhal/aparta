@@ -11,6 +11,7 @@ def english_ui(monkeypatch):
     monkeypatch.setenv("APARTA_UPDATES", "off")
     monkeypatch.setenv("APARTA_BRIDGE", "off")
     monkeypatch.setenv("APARTA_BRIDGE_SERVICE", "off")
+    monkeypatch.setenv("APARTA_SERVICES", "off")
     for key in list(os.environ):
         if key.startswith(("GIT_CONFIG_", "APARTA_WORKSPACE", "APARTA_PROFILE", "APARTA_PROVIDERS")):
             monkeypatch.delenv(key, raising=False)

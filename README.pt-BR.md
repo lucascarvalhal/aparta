@@ -76,7 +76,7 @@ pip install aparta    # pip puro, instala no ambiente ativo
 npx aparta-cli        # para quem vive no mundo Node (precisa do uv ou do pipx)
 ```
 
-Para atualizar depois é só rodar `aparta update`: ele descobre como o aparta foi instalado e executa o upgrade certo. O aparta também avisa quando sai versão nova (verificado no máximo uma vez por dia), e a primeira execução do assistente pergunta se você prefere atualizações automáticas ou manuais; `APARTA_UPDATES=off` desliga a verificação de vez. E se quiser autocompletar no shell: `aparta --install-completion`.
+Para atualizar depois é só rodar `aparta update`: ele descobre como o aparta foi instalado e executa o upgrade certo. A primeira execução do assistente pergunta se você prefere atualizações automáticas ou manuais. No modo automático, uma versão nova é instalada em até uns dez minutos depois de publicada: no macOS um agente do launchd confere a cada dez minutos, e nos outros sistemas o hook de início de sessão dos agentes faz o mesmo; os perfis são reaplicados logo em seguida e o próximo comando avisa a versão nova. Isso só vale para instalações via `uv tool` e `pipx`. No modo manual, o aparta avisa quando sai versão nova (verificado no máximo uma vez por hora); `APARTA_UPDATES=off` desliga a verificação de vez. E se quiser autocompletar no shell: `aparta --install-completion`.
 
 ## Idiomas
 

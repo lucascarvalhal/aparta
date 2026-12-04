@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Automatic updates arrive within about ten minutes of a release instead of
+  up to a day later. On macOS a launchd agent checks every ten minutes;
+  elsewhere the agents' session hook starts the same background round. The
+  next command says which version was installed. Only `uv tool` and `pipx`
+  installs update themselves, and manual mode now checks hourly.
+
 ## [0.10.0] - 2026-12-04
 
 ### Added
