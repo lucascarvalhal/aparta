@@ -39,6 +39,7 @@ class IssueKind(str, Enum):
     HUMAN = "human"
     AWS = "aws"
     AZURE_DIR = "azure_dir"
+    BRIDGE = "bridge"
 
     @property
     def manual(self) -> bool:
@@ -122,11 +123,34 @@ def _check_gcloud(profile: Profile) -> Findings:
         rows.append(Row("gcloud", key, ok, value or r.stderr.strip()))
         if not ok:
             issues.append(Issue(kind, value))
-    if profile.gcloud_isolated and profile.gcloud_config_dir.exists() and not has_adc(profile.gcloud_config_dir):
+    if profile.wants_bridge:
+        bridge_rows, bridge_issues = _check_bridge(profile)
+        rows += bridge_rows
+        issues += bridge_issues
+    elif profile.gcloud_isolated and profile.gcloud_config_dir.exists() and not has_adc(profile.gcloud_config_dir):
         rows.append(
             Row("gcloud", "ADC", None, _("none yet; `aparta login {name}` offers to create them", name=profile.name))
         )
     return rows, issues
+
+
+def _check_bridge(profile: Profile) -> Findings:
+    from .bridge import probe
+    from .config import global_adc_path
+
+    if not profile.bridge_active:
+        detail = _(
+            "waiting: {path} shadows it for Go and Node; `aparta login {name}` offers to park it",
+            path=global_adc_path(),
+            name=profile.name,
+        )
+        return [Row("gcloud", _("token bridge"), None, detail)], []
+    outcome, detail = probe(profile)
+    if outcome == "ok":
+        return [Row("gcloud", _("token bridge"), True, _("SDKs and Terraform get tokens at {address}", address=profile.bridge_address))], []
+    if outcome == "reauth":
+        return [Row("gcloud", _("token bridge"), False, _("running, but the credential needs `aparta login {name}`", name=profile.name))], []
+    return [Row("gcloud", _("token bridge"), False, _("not answering ({detail})", detail=detail))], [Issue(IssueKind.BRIDGE, detail)]
 
 
 def _check_aws(profile: Profile) -> Findings:
@@ -266,6 +290,12 @@ def fix_profile(profile: Profile, issues: list[Issue], writer: SafeWriter) -> bo
     if kinds & {IssueKind.GCLOUD_DIR, IssueKind.GCLOUD_ACCOUNT, IssueKind.GCLOUD_PROJECT}:
         print_notes(apply_gcloud(profile, writer), console, writer.verbose)
         done.append(_("gcloud: account and project reasserted"))
+    if IssueKind.BRIDGE in kinds:
+        from .bridge import ensure_running, start_on_demand
+
+        print_notes(ensure_running(writer), console, writer.verbose)
+        start_on_demand()
+        done.append(_("bridge: token bridge restarted"))
     if IssueKind.AZURE_DIR in kinds:
         print_notes(apply_azure(profile, writer), console, writer.verbose)
         done.append(_("az: config dir and Azure DevOps defaults reapplied"))

@@ -29,6 +29,13 @@ adheres to [Semantic Versioning](https://semver.org/).
   provider, signs the old one out of the profile's scope and reapplies the
   profile.
 
+- Token bridge for isolated gcloud profiles: a local stand-in for the
+  Google Cloud metadata server, one port per profile, so SDKs and
+  Terraform renew with the same terminal password as gcloud, without the
+  browser. Agents receive `GCE_METADATA_HOST`/`GCE_METADATA_IP` instead of
+  an ADC file while no global ADC would shadow it. On by default; see
+  `aparta bridge on|off|status` and `APARTA_BRIDGE=off`.
+
 ### Changed
 
 - `aparta login` stays in the terminal. For Google it shows the account and

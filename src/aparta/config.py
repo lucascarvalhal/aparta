@@ -41,6 +41,16 @@ def azure_extension_dir() -> Path:
     return Path.home() / ".azure" / "cliextensions"
 
 
+def global_adc_path() -> Path:
+    """The fixed path Go and Node libraries fall back to for the ADC, whatever CLOUDSDK_CONFIG says."""
+    return Path.home() / ".config" / "gcloud" / "application_default_credentials.json"
+
+
+def bridge_enabled() -> bool:
+    """APARTA_BRIDGE=off turns the token bridge off everywhere."""
+    return os.environ.get("APARTA_BRIDGE", "").lower() != "off"
+
+
 def setting_path(name: str) -> Path:
     return config_dir() / name
 

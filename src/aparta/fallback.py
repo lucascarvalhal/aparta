@@ -20,7 +20,7 @@ from .fsutil import SafeWriter
 from .i18n import _
 from . import prompts
 from .auth import AuthState, _refresh_adc_like_a_library
-from .config import config_dir
+from .config import config_dir, global_adc_path
 
 console = Console()
 
@@ -42,9 +42,6 @@ def previous_path() -> Path:
 ADC_PARKED_SUFFIX = ".aparta-fallback"
 
 
-def global_adc_path() -> Path:
-    """The fixed path every Google library falls back to for the ADC."""
-    return Path.home() / ".config" / "gcloud" / "application_default_credentials.json"
 
 
 def parked_adc_path() -> Path:

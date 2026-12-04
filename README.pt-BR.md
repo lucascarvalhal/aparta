@@ -137,7 +137,7 @@ Sessão de nuvem não dura para sempre: o padrão do Google Workspace para clien
 
 A reautenticação em si não dá para automatizar, porque ela existe justamente para exigir uma pessoa. O que o aparta faz é manter tudo no terminal sempre que o provedor deixa:
 
-- **Google:** o `aparta login` mostra a conta do perfil e pede a senha ali mesmo, respondendo à reautenticação periódica da organização sem abrir navegador. A senha vai direto para o gcloud; o aparta não vê nem guarda. O ADC é derivado desse login, também sem navegador. O navegador só abre quando a credencial foi revogada de verdade ou quando a organização exige SAML.
+- **Google:** o `aparta login` mostra a conta do perfil e pede a senha ali mesmo, respondendo à reautenticação periódica da organização sem abrir navegador. A senha vai direto para o gcloud; o aparta não vê nem guarda. SDKs e Terraform renovam com essa mesma senha pela ponte de token (logo abaixo). O navegador só abre quando a credencial foi revogada de verdade ou quando a organização exige SAML.
 - **GitHub:** escolha "colar um token" e o login fica no terminal. O GitHub parou de aceitar senha no git e na API em 2021, então o token é o equivalente no terminal.
 - **Azure:** a Microsoft exige MFA, então só a senha não é aceita. O `aparta login` usa o código de dispositivo: o terminal mostra um código, e você confirma uma vez em qualquer aparelho. O navegador fica de reserva para organizações que bloqueiam o código de dispositivo. O PAT do Azure DevOps é sempre digitado no terminal.
 - **Trocar de conta:** `aparta login <perfil> --switch [--provider gcloud|gh|aws|azure|azure-devops]` troca a conta ou o token, desloga a antiga do escopo do perfil e reaplica o perfil. O primeiro login de uma conta Google ou Microsoft nova precisa do navegador uma vez.
@@ -170,6 +170,19 @@ Quando um perfil usa Google Cloud, o assistente pergunta até onde a separação
 
 - **Isolado (recomendado).** O perfil ganha um diretório de configuração do gcloud só dele, criado a partir do seu global e já filtrado para a conta daquele perfil. Credenciais, configurações nomeadas e o application default credentials ficam ali dentro, então o CLI do gcloud, os SDKs, o Terraform e tudo o que seus agentes rodarem seguem o perfil. O diretório criado tem algumas dezenas de kilobytes, porque logs e o virtualenv embutido nunca são copiados.
 - **Leve.** Só a configuração ativa muda, o que já resolve para o comando `gcloud`. As credenciais continuam globais, então SDKs e Terraform seguem usando a conta de quem logou por último. Escolha esse se você não quiser cópia de nada.
+
+## A ponte de token: SDKs sem navegador
+
+As credenciais de aplicação (ADC) que SDKs, Terraform e Dataform usam são um token separado, e o Google só renova esse arquivo pelo navegador. As bibliotecas que leem o arquivo também não sabem responder a uma reautenticação. Por isso, nos perfis com gcloud isolado, o aparta roda uma versão local e mínima do servidor de metadados do Google Cloud, com uma porta por perfil em `127.0.0.1`:
+
+- Os agentes recebem `GCE_METADATA_HOST` e `GCE_METADATA_IP` apontando para a porta do perfil no lugar do arquivo de ADC. As bibliotecas de auth do Google para Python, Node e Go (Terraform incluído) respeitam essas variáveis.
+- Cada pedido de token é respondido pelo gcloud do próprio perfil, que guarda o comprovante da reautenticação feita no terminal. Uma senha no `aparta login` renova o gcloud e todos os SDKs de uma vez.
+- No macOS o serviço roda pelo launchd. No Linux ele sobe sob demanda, pelo hook de início de sessão dos agentes e pelo `aparta apply`.
+- Ele só responde a pedidos locais com o cabeçalho `Metadata-Flavor: Google` e o host do próprio perfil, igual ao servidor real, então uma página web não consegue pegar token.
+- Um `~/.config/gcloud/application_default_credentials.json` global passaria na frente da ponte no Go e no Node. Enquanto ele existir, o perfil continua no arquivo de ADC, e o `aparta login` oferece estacionar esse arquivo (o `aparta fallback --restore` traz de volta).
+- Os tokens saem com os escopos do gcloud (`cloud-platform`), que cobrem quase tudo; identity token para o Cloud Run não é servido.
+
+A ponte vem ligada por padrão no gcloud isolado. `aparta bridge off <perfil>` volta para o arquivo de ADC, `aparta bridge status` mostra a porta de cada perfil, e `APARTA_BRIDGE=off` desliga em todo lugar.
 
 ## O que cada perfil configura
 

@@ -9,6 +9,8 @@ import pytest
 def english_ui(monkeypatch):
     monkeypatch.setenv("APARTA_LANG", "en")
     monkeypatch.setenv("APARTA_UPDATES", "off")
+    monkeypatch.setenv("APARTA_BRIDGE", "off")
+    monkeypatch.setenv("APARTA_BRIDGE_SERVICE", "off")
     for key in list(os.environ):
         if key.startswith(("GIT_CONFIG_", "APARTA_WORKSPACE", "APARTA_PROFILE", "APARTA_PROVIDERS")):
             monkeypatch.delenv(key, raising=False)

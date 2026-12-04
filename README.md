@@ -137,7 +137,7 @@ Cloud sessions do not last forever: Google Workspace defaults to 16 hours for ne
 
 Reauthentication itself cannot be automated, because it exists precisely to require a person. What aparta does is keep it in the terminal whenever the provider allows:
 
-- **Google:** `aparta login` shows the profile's account and asks for its password right there, answering the organization's periodic reauthentication without a browser. The password goes straight to gcloud; aparta never sees or stores it. The ADC is derived from that login, also without a browser. The browser only opens when the credential was really revoked or the organization requires SAML.
+- **Google:** `aparta login` shows the profile's account and asks for its password right there, answering the organization's periodic reauthentication without a browser. The password goes straight to gcloud; aparta never sees or stores it. SDKs and Terraform renew with that same password through the token bridge (below). The browser only opens when the credential was really revoked or the organization requires SAML.
 - **GitHub:** pick "paste a token" and the login stays in the terminal. GitHub stopped accepting passwords for git and the API in 2021, so a token is the terminal equivalent.
 - **Azure:** Microsoft requires MFA, so a password alone is not accepted. `aparta login` uses the device code: the terminal shows a code that you confirm once on any device. The browser is the fallback when the organization blocks device codes. Azure DevOps PATs are always typed in the terminal.
 - **Switching accounts:** `aparta login <profile> --switch [--provider gcloud|gh|aws|azure|azure-devops]` replaces the account or token, signs the old one out of the profile's scope and reapplies the profile. The first login of a new Google or Microsoft account needs the browser once.
@@ -170,6 +170,19 @@ When a profile uses Google Cloud, the wizard asks how far the separation should 
 
 - **Isolated (recommended).** The profile gets its own gcloud config directory, seeded from your global one and pruned to that profile's account. Credentials, named configurations and the application default credentials live inside it, so the gcloud CLI, the SDKs, Terraform and anything your agents run all follow the profile. A seeded directory is a few dozen kilobytes, because logs and the bundled virtualenv are never copied.
 - **Light.** Only the active configuration changes, which is enough for the `gcloud` command itself. Credentials stay global, so SDKs and Terraform keep using whichever account logged in last. Pick this if you do not want a second copy of anything.
+
+## The token bridge: SDKs without the browser
+
+The application default credentials (ADC) used by SDKs, Terraform and Dataform are a separate token, and Google only renews that file through the browser. The libraries that read it cannot answer a reauthentication either. So for isolated gcloud profiles aparta runs a small local stand-in for the Google Cloud metadata server, one port per profile on `127.0.0.1`:
+
+- Agents receive `GCE_METADATA_HOST` and `GCE_METADATA_IP` pointing at the profile's port instead of an ADC file. Google's auth libraries for Python, Node and Go (Terraform included) honor them.
+- Each token request is answered by the profile's own gcloud, which keeps the proof of your terminal reauthentication. One password in `aparta login` renews gcloud and every SDK together.
+- The service runs under launchd on macOS. On Linux it starts on demand from the agents' session hook and from `aparta apply`.
+- It only answers local requests carrying the `Metadata-Flavor: Google` header and the profile's own host, like the real server, so a web page cannot fetch a token.
+- A global `~/.config/gcloud/application_default_credentials.json` would come before the bridge for Go and Node. While it exists the profile stays on its ADC file, and `aparta login` offers to park it (`aparta fallback --restore` brings it back).
+- Tokens carry gcloud's scopes (`cloud-platform`), enough for nearly everything; identity tokens for Cloud Run are not served.
+
+The bridge is on by default for isolated gcloud. `aparta bridge off <profile>` goes back to the ADC file, `aparta bridge status` shows each port, and `APARTA_BRIDGE=off` disables it everywhere.
 
 ## What each profile configures
 

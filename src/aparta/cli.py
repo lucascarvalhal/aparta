@@ -35,7 +35,7 @@ from .workspaces import (
     workspace_for_path,
 )
 
-QUIET_COMMANDS = frozenset({"update", "login", "check", "run", "env", "status", "hook", "git-credential"})
+QUIET_COMMANDS = frozenset({"update", "login", "check", "run", "env", "status", "hook", "git-credential", "bridge"})
 WRITING_COMMANDS = frozenset({"apply", "add", "init", "doctor", "remove"})
 
 app = typer.Typer(
@@ -330,6 +330,10 @@ def remove(
     if not writer.dry_run:
         del profiles[profile_name]
         save_profiles(profiles, writer)
+        from .backends import print_notes
+        from .bridge import ensure_running
+
+        print_notes(ensure_running(writer), console, writer.verbose)
 
 
 @app.command(help=_("Show what runs outside any profile; --secure makes it neutral, --restore undoes it."))
@@ -630,6 +634,70 @@ def git_credential(
         print(f"{key}={value}")
 
 
+bridge_app = typer.Typer(help=_("Token bridge: SDKs and Terraform renew with the gcloud login, no browser."))
+app.add_typer(bridge_app, name="bridge")
+
+
+@bridge_app.command("serve", hidden=True)
+def bridge_serve() -> None:
+    from .bridge import serve
+
+    serve()
+
+
+def _set_bridge(ctx: typer.Context, profile_name: str, on: bool) -> None:
+    from .apply import apply_profile
+    from .profiles import save_profiles
+
+    profiles = load_profiles()
+    profile = _profile_or_fail(profiles, profile_name)
+    if on and not profile.gcloud_isolated:
+        _fail(_("[red]The token bridge needs isolated gcloud; profile '{name}' uses the light mode.[/red]", name=profile_name))
+    profile.gcloud_bridge = on
+    writer = _writer(ctx)
+    save_profiles(profiles, writer)
+    apply_profile(profile, writer, siblings=profiles)
+    if on and profile.wants_bridge and not profile.bridge_active:
+        from .auth import offer_park_global_adc
+
+        offer_park_global_adc(console)
+    if not on:
+        console.print(_("SDKs use the ADC file again; create it with [bold]aparta login {name} --provider adc[/bold].", name=profile_name))
+
+
+@bridge_app.command("on", help=_("Serve SDK tokens for a profile through the bridge (the default)."))
+def bridge_on(ctx: typer.Context, profile_name: str = typer.Argument(..., metavar="profile")) -> None:
+    _set_bridge(ctx, profile_name, True)
+
+
+@bridge_app.command("off", help=_("Go back to the ADC file for a profile."))
+def bridge_off(ctx: typer.Context, profile_name: str = typer.Argument(..., metavar="profile")) -> None:
+    _set_bridge(ctx, profile_name, False)
+
+
+@bridge_app.command("status", help=_("Show the bridge of each profile."))
+def bridge_status() -> None:
+    from rich.table import Table
+
+    from .bridge import probe, running_state
+
+    table = Table(title=_("token bridge"))
+    for column in (_("Profile"), _("Address"), _("State")):
+        table.add_column(column)
+    for profile in load_profiles().values():
+        if not profile.wants_bridge:
+            continue
+        if not profile.bridge_active:
+            state = _("waiting: the global ADC would shadow it")
+        else:
+            outcome, detail = probe(profile)
+            state = {"ok": "ok", "reauth": _("reauth needed")}.get(outcome, _("not answering ({detail})", detail=detail))
+        table.add_row(profile.name, profile.bridge_address, state)
+    console.print(table)
+    if running_state() is None:
+        console.print(_("[dim]The bridge service is not running; `aparta apply` starts it.[/dim]"))
+
+
 @app.command(hidden=True)
 def hook(shell: str = typer.Argument("zsh")) -> None:
     """Print the integration code evaluated by a supported shell."""
@@ -662,6 +730,9 @@ def check(
 ) -> None:
     """Check the credentials of every profile, quiet when all is well."""
     from .auth import OK, cached_check
+    from .bridge import start_on_demand
+
+    start_on_demand()
 
     profiles = load_profiles()
     if not profiles:

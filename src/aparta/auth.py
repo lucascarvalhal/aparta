@@ -225,6 +225,8 @@ def _refresh_adc_like_a_library(adc_path: Path) -> AuthStatus | None:
 
 def check_adc(profile: Profile) -> AuthStatus | None:
     """Probe the profile's application default credentials, when it has any."""
+    if profile.bridge_active:
+        return check_bridge(profile)
     if not profile.gcloud_isolated or not has_adc(profile.gcloud_config_dir):
         return None
     status = _refresh_adc_like_a_library(profile.adc_path)
@@ -236,6 +238,18 @@ def check_adc(profile: Profile) -> AuthStatus | None:
     if status.state == OK:
         return AuthStatus("adc", OK, renewable=True)
     return status
+
+
+def check_bridge(profile: Profile) -> AuthStatus:
+    """Fetch a token through the bridge, exactly as Terraform and the SDKs will."""
+    from . import bridge
+
+    outcome, detail = bridge.probe(profile)
+    if outcome == "ok":
+        return AuthStatus("adc", OK, renewable=True)
+    if outcome == "reauth":
+        return AuthStatus("adc", REAUTH, _("session expired by your organization's policy"))
+    return AuthStatus("adc", UNKNOWN, _("token bridge not answering ({detail}); run `aparta apply`", detail=detail))
 
 
 def check_aws(profile: Profile) -> AuthStatus | None:
@@ -373,7 +387,7 @@ def cached_check(profile: Profile, force: bool = False) -> list[AuthStatus]:
 
 def missing_adc(profile: Profile, providers: set[str]) -> AuthStatus | None:
     """A workspace that enables the ADC is blocked until the isolated file exists."""
-    if "adc" in providers and not profile.adc_path.is_file():
+    if "adc" in providers and not profile.bridge_active and not profile.adc_path.is_file():
         return AuthStatus("adc", MISSING, _("no credential stored for this profile"))
     return None
 
@@ -629,7 +643,67 @@ def _azure_devops_login(profile: Profile, console: Console, forced: bool = False
 
 
 def _adc_step(profile: Profile, console: Console, forced: bool) -> bool:
+    if profile.wants_bridge and (profile.bridge_active or offer_park_global_adc(console)):
+        return _bridge_step(profile, console)
     return _ensure_adc(profile, _gcloud_env(profile), console, announce_ok=True, force=forced)
+
+
+def offer_park_global_adc(console: Console) -> bool:
+    """The global ADC shadows the bridge for Go and Node; parking it needs the user's yes."""
+    from .config import global_adc_path
+
+    if not sys.stdin.isatty():
+        return False
+    console.print(
+        _(
+            "[yellow]ADC:[/yellow] the global file {path} makes Terraform and the Node and Go SDKs ignore the token bridge, so they would still need the browser.",
+            path=global_adc_path(),
+        )
+    )
+    if not prompts.confirm(
+        _("Park it (aparta fallback --restore brings it back) so every SDK renews with the password only?"), default=True
+    ):
+        return False
+    from .fallback import _park_adc
+    from .fsutil import SafeWriter
+
+    _park_adc(SafeWriter())
+    _reapply_bridge_profiles()
+    return True
+
+
+def _reapply_bridge_profiles() -> None:
+    """Switch every bridge profile's repos from the ADC file to the bridge."""
+    from .apply import apply_profile
+    from .fsutil import SafeWriter
+    from .profiles import load_profiles
+
+    profiles = load_profiles()
+    writer = SafeWriter()
+    for other in profiles.values():
+        if other.wants_bridge:
+            apply_profile(other, writer, siblings=profiles)
+
+
+def _bridge_step(profile: Profile, console: Console) -> bool:
+    from . import bridge
+    from .fsutil import SafeWriter
+
+    bridge.ensure_running(SafeWriter())
+    bridge.start_on_demand()
+    outcome, detail = "down", ""
+    for _attempt in range(10):
+        outcome, detail = bridge.probe(profile)
+        if outcome != "down":
+            break
+        time.sleep(0.5)
+    if outcome == "ok":
+        console.print(
+            _("[green]ADC:[/green] SDKs and Terraform take tokens from the bridge at {address}, no browser needed", address=profile.bridge_address)
+        )
+        return True
+    console.print(_("[yellow]ADC:[/yellow] the token bridge did not answer ({detail}); run `aparta doctor {name}`", detail=detail, name=profile.name))
+    return False
 
 
 @dataclass(frozen=True)

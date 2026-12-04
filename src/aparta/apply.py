@@ -98,6 +98,9 @@ def apply_profile(
         if len(writer.changes) > before or any(n.level == "info" for n in notes):
             console.print(_("  [green]OK[/green] {area}", area=label))
 
+    if profile.bridge_active and profile.adc_path.exists():
+        writer.remove_file(profile.adc_path)
+
     from .backends.git import reconcile_workspace_git
 
     reconcile_workspace_git(ownership_profiles, saved_workspaces, writer)
@@ -137,6 +140,10 @@ def apply_profile(
         console.print(
             _("  [green]OK[/green] agents: {n} config file(s) updated across {total} repo(s)", n=touched, total=len(repos))
         )
+
+    from .bridge import ensure_running
+
+    print_notes(ensure_running(writer), console, writer.verbose)
 
     if not writer.dry_run:
         _stamp_version(profile, writer)

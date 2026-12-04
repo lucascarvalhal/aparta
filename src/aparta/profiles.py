@@ -9,7 +9,9 @@ from pathlib import Path
 from .config import (
     azure_config_dir,
     azure_extension_dir,
+    bridge_enabled,
     config_dir,
+    global_adc_path,
     gcloud_config_dir,
     gh_config_dir,
     load_table,
@@ -41,6 +43,9 @@ MANAGED_ENV_KEYS = (
     "CLOUDSDK_CORE_ACCOUNT",
     "CLOUDSDK_CORE_PROJECT",
     "GOOGLE_APPLICATION_CREDENTIALS",
+    "GCE_METADATA_HOST",
+    "GCE_METADATA_IP",
+    "GCE_METADATA_ROOT",
     "GOOGLE_CLOUD_PROJECT",
     "GCLOUD_PROJECT",
     "CLOUDSDK_CORE_DISABLE_FILE_LOGGING",
@@ -100,6 +105,8 @@ class Profile:
     gcloud_account: str = ""
     gcloud_project: str = ""
     gcloud_isolated: bool = False
+    gcloud_bridge: bool = True
+    gcloud_bridge_port: int = 0
     aws_profile: str = ""
     azure_account: str = ""
     azure_tenant: str = ""
@@ -115,12 +122,40 @@ class Profile:
         return Path(self.root).expanduser()
 
     @property
+    def wants_bridge(self) -> bool:
+        """Isolated gcloud with the token bridge on: the bridge serves tokens for this profile."""
+        return bool(self.gcloud_isolated and self.gcloud_account and self.gcloud_bridge and bridge_enabled())
+
+    @property
+    def bridge_active(self) -> bool:
+        """SDKs take tokens from the bridge; a global ADC file would shadow it for Go and Node, so it must be gone."""
+        return self.wants_bridge and not global_adc_path().exists()
+
+    @property
+    def bridge_port(self) -> int:
+        if self.gcloud_bridge_port:
+            return self.gcloud_bridge_port
+        import hashlib
+
+        return 41000 + int(hashlib.sha256(self.name.encode()).hexdigest(), 16) % 8000
+
+    @property
+    def bridge_address(self) -> str:
+        return f"127.0.0.1:{self.bridge_port}"
+
+    @property
     def adc_path(self) -> Path:
         return self.gcloud_config_dir / "application_default_credentials.json"
 
     def gcloud_env(self) -> dict[str, str]:
         """The gcloud and Google library selectors among this profile's variables."""
         return {k: v for k, v in self.env().items() if k.startswith(("CLOUDSDK_", "GOOGLE_", "GCLOUD_"))}
+
+    def sdk_env(self) -> dict[str, str]:
+        """How Google libraries find this profile's credential: the bridge, or the isolated ADC file."""
+        if self.bridge_active:
+            return {"GCE_METADATA_HOST": self.bridge_address, "GCE_METADATA_IP": self.bridge_address}
+        return {"GOOGLE_APPLICATION_CREDENTIALS": str(self.adc_path)}
 
     @property
     def gh_config_dir(self) -> Path:
@@ -152,7 +187,7 @@ class Profile:
             if self.gcloud_isolated:
                 gcloud["CLOUDSDK_CONFIG"] = str(self.gcloud_config_dir)
                 gcloud["CLOUDSDK_CORE_DISABLE_FILE_LOGGING"] = "1"
-                gcloud["GOOGLE_APPLICATION_CREDENTIALS"] = str(self.adc_path)
+                gcloud.update(self.sdk_env())
                 providers["adc"] = gcloud
             providers["gcloud"] = gcloud
         if self.aws_profile:

@@ -28,6 +28,13 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - `aparta login <perfil> --switch` troca a conta ou o token de um provedor,
   desloga a antiga do escopo do perfil e reaplica o perfil.
 
+- Ponte de token para perfis com gcloud isolado: uma versão local do
+  servidor de metadados do Google Cloud, com uma porta por perfil, para
+  SDKs e Terraform renovarem com a mesma senha do terminal usada no gcloud,
+  sem navegador. Os agentes recebem `GCE_METADATA_HOST`/`GCE_METADATA_IP`
+  no lugar do arquivo de ADC enquanto nenhum ADC global passar na frente.
+  Ligada por padrão; veja `aparta bridge on|off|status` e `APARTA_BRIDGE=off`.
+
 ### Mudado
 
 - O `aparta login` fica no terminal. No Google, ele mostra a conta e pede a

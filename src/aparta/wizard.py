@@ -432,6 +432,8 @@ def _actions(p: Profile) -> list[str]:
             actions.append(_("gcloud: configuration '{name}' with {account}", name=p.name, account=p.gcloud_account))
         if p.gcloud_isolated:
             actions.append(_("gcloud: isolated config dir ~/.config/gcloud-{name} (own credentials and ADC)", name=p.name))
+            if p.wants_bridge:
+                actions.append(_("gcloud: SDKs and Terraform get tokens from the local bridge at {address}, renewed with the password only", address=p.bridge_address))
     if p.aws_profile:
         actions.append(_("aws: select profile '{name}' via AWS_PROFILE", name=p.aws_profile))
     if p.azure_account:
