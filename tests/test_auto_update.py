@@ -17,6 +17,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     monkeypatch.delenv("APARTA_SERVICES", raising=False)
     monkeypatch.setenv("APARTA_UPDATES", "auto")
+    updates.write_setting("updates", "auto")
     monkeypatch.setattr(updates, "background_capable", lambda: True)
     monkeypatch.setattr(updates.shutil, "which", lambda name: f"/bin/{name}")
 
@@ -47,7 +48,7 @@ def test_an_unchanged_agent_is_not_reloaded(launchd):
 
 def test_manual_mode_removes_the_agent(launchd, monkeypatch):
     updates.ensure_updater(SafeWriter())
-    monkeypatch.setenv("APARTA_UPDATES", "manual")
+    updates.write_setting("updates", "manual")
     updates.ensure_updater(SafeWriter())
     assert not service.agent_path(updates.UPDATER_LABEL).exists()
 
@@ -76,7 +77,7 @@ def test_background_round_checks_every_ten_minutes(monkeypatch):
 
 
 def test_background_round_respects_manual_mode(monkeypatch):
-    monkeypatch.setenv("APARTA_UPDATES", "manual")
+    updates.write_setting("updates", "manual")
     monkeypatch.setattr(updates, "check_for_update", lambda **k: pytest.fail("must not check"))
     updates.background_update()
 
@@ -110,3 +111,19 @@ def test_session_hook_leaves_it_to_launchd(monkeypatch):
 def test_stale_notice_for_another_version_is_dropped(monkeypatch):
     updates.write_setting(updates.NOTICE_SETTING, "0.0.1")
     assert updates.pop_update_notice() == ""
+
+
+def test_reapplying_after_an_update_keeps_the_agent(launchd, monkeypatch):
+    """The post-update reapply runs with APARTA_UPDATES=off only to silence checks; the agent must survive it."""
+    updates.ensure_updater(SafeWriter())
+    monkeypatch.setenv("APARTA_UPDATES", "off")
+    updates.ensure_updater(SafeWriter())
+    assert service.agent_path(updates.UPDATER_LABEL).exists()
+
+
+def test_background_round_follows_the_saved_mode_not_the_env(monkeypatch):
+    seen = []
+    monkeypatch.setenv("APARTA_UPDATES", "off")
+    monkeypatch.setattr(updates, "check_for_update", lambda max_age=0, force=False: seen.append(1) or "")
+    updates.background_update()
+    assert seen == [1]

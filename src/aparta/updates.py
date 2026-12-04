@@ -37,6 +37,11 @@ def update_mode() -> str:
     return read_setting("updates", allowed=UPDATE_MODES, default="manual")
 
 
+def saved_update_mode() -> str:
+    """The mode the user chose, ignoring APARTA_UPDATES, which aparta also sets to silence checks in its own subprocesses."""
+    return read_setting("updates", allowed=UPDATE_MODES, default="manual")
+
+
 def set_update_mode(mode: str) -> None:
     write_setting("updates", mode)
     from .fsutil import SafeWriter
@@ -204,7 +209,7 @@ def ensure_updater(writer) -> list:
 
     if not service.services_managed() or writer.dry_run or not service.uses_launchd():
         return []
-    if update_mode() == "auto" and background_capable():
+    if saved_update_mode() == "auto" and background_capable():
         plist = service.render_plist(
             UPDATER_LABEL, updater_command(), updater_log(), interval=BACKGROUND_INTERVAL_SECONDS
         )
@@ -229,7 +234,7 @@ def _locked() -> bool:
 
 def background_update() -> None:
     """One unattended round: check PyPI, upgrade in place and leave a notice for the next command."""
-    if update_mode() != "auto" or not background_capable() or _locked():
+    if saved_update_mode() != "auto" or not background_capable() or _locked():
         return
     try:
         latest = check_for_update(max_age=BACKGROUND_INTERVAL_SECONDS)

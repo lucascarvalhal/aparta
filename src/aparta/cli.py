@@ -93,6 +93,7 @@ def main(
     if ctx.invoked_subcommand not in QUIET_COMMANDS:
         from .updates import notify_or_autoupdate, pop_update_notice
 
+        _ensure_updater()
         updated = pop_update_notice()
         if updated:
             console.print(_("[dim]aparta was updated automatically to {version}.[/dim]", version=updated))
@@ -106,6 +107,17 @@ def main(
             _run_wizard(dry_run, verbose)
         else:
             _run_menu(dry_run, verbose)
+
+
+def _ensure_updater() -> None:
+    """Self-heal the automatic updater; a cheap file comparison when nothing changed."""
+    from .backends import print_notes
+    from .updates import ensure_updater
+
+    try:
+        print_notes(ensure_updater(SafeWriter(dry_run=False, verbose=False)), console, False)
+    except OSError:
+        pass
 
 
 def _reapply_stale_profiles() -> None:
@@ -745,6 +757,7 @@ def check(
 
     start_on_demand()
     kick_background()
+    _ensure_updater()
 
     profiles = load_profiles()
     if not profiles:

@@ -8,6 +8,14 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Corrigido
+
+- O atualizador automático volta a ser instalado depois de uma atualização
+  e não remove mais a si mesmo. A reaplicação que vem depois de atualizar
+  silencia as checagens com `APARTA_UPDATES=off`, e o atualizador entendia
+  isso como escolha do usuário; agora ele segue o modo salvo, e os comandos
+  interativos e o hook de sessão o reinstalam se estiver faltando.
+
 ## [0.10.1] - 2026-12-04
 
 ### Mudado

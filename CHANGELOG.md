@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The automatic updater is installed again after an update and no longer
+  removes itself. The reapply that follows an update silences update checks
+  with `APARTA_UPDATES=off`, and the updater read that as the user's choice;
+  it now follows the saved mode, and interactive commands and the session
+  hook reinstall it if it is missing.
+
 ## [0.10.1] - 2026-12-04
 
 ### Changed
