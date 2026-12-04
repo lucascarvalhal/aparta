@@ -140,7 +140,7 @@ def _check_bridge(profile: Profile) -> Findings:
 
     if not profile.bridge_active:
         detail = _(
-            "waiting: {path} shadows it for Go and Node; `aparta login {name}` offers to park it",
+            "waiting: the global ADC at {path} comes first for Go and Node; `aparta login {name}` offers to turn it off",
             path=global_adc_path(),
             name=profile.name,
         )

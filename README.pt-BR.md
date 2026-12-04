@@ -146,7 +146,7 @@ A reautenticação em si não dá para automatizar, porque ela existe justamente
 
 O que roda fora de uma pasta configurada cai no padrão global, e esse padrão é simplesmente o último que você selecionou. Numa máquina com trabalho de cliente, isso normalmente significa um terminal, script ou agente solto agindo como um cliente sem ninguém perceber.
 
-O `aparta fallback` mostra o que aconteceria agora, incluindo o ADC global, o arquivo em que toda biblioteca do Google cai, com o veredito de saúde dele. O `aparta fallback --secure` aponta o padrão global do gcloud para uma configuração vazia e estaciona o ADC global ao lado do caminho original, então tanto comandos quanto bibliotecas fora de um perfil falham na cara em vez de pegar emprestada uma identidade. O `aparta fallback --restore` devolve os dois. Suas configurações nomeadas, credenciais por perfil e projetos nunca são tocados.
+O `aparta fallback` mostra o que aconteceria agora, incluindo o ADC global, o arquivo em que toda biblioteca do Google cai, com o veredito de saúde dele. O `aparta fallback --secure` aponta o padrão global do gcloud para uma configuração vazia e desativa o ADC global, guardando o arquivo ao lado do caminho original, então tanto comandos quanto bibliotecas fora de um perfil falham na cara em vez de pegar emprestada uma identidade. O `aparta fallback --restore` devolve os dois. Suas configurações nomeadas, credenciais por perfil e projetos nunca são tocados.
 
 O GitHub é apenas reportado, não alterado: o gh guarda o token ativo no chaveiro do sistema e recorre a ele mesmo sem usuário ativo, então a única forma de desativar seria um logout que destrói o token. Ali a resposta continua sendo o config dir por perfil, que o aparta já define em toda pasta configurada.
 
@@ -179,7 +179,7 @@ As credenciais de aplicação (ADC) que SDKs, Terraform e Dataform usam são um 
 - Cada pedido de token é respondido pelo gcloud do próprio perfil, que guarda o comprovante da reautenticação feita no terminal. Uma senha no `aparta login` renova o gcloud e todos os SDKs de uma vez.
 - No macOS o serviço roda pelo launchd. No Linux ele sobe sob demanda, pelo hook de início de sessão dos agentes e pelo `aparta apply`.
 - Ele só responde a pedidos locais com o cabeçalho `Metadata-Flavor: Google` e o host do próprio perfil, igual ao servidor real, então uma página web não consegue pegar token.
-- Um `~/.config/gcloud/application_default_credentials.json` global passaria na frente da ponte no Go e no Node. Enquanto ele existir, o perfil continua no arquivo de ADC, e o `aparta login` oferece estacionar esse arquivo (o `aparta fallback --restore` traz de volta).
+- Um `~/.config/gcloud/application_default_credentials.json` global passaria na frente da ponte no Go e no Node. Enquanto ele existir, o perfil continua no arquivo de ADC, e o `aparta login` oferece desativar esse ADC global (o arquivo fica guardado ao lado, e o `aparta fallback --restore` traz de volta).
 - Os tokens saem com os escopos do gcloud (`cloud-platform`), que cobrem quase tudo; identity token para o Cloud Run não é servido.
 
 A ponte vem ligada por padrão no gcloud isolado. `aparta bridge off <perfil>` volta para o arquivo de ADC, `aparta bridge status` mostra a porta de cada perfil, e `APARTA_BRIDGE=off` desliga em todo lugar.

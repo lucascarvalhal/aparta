@@ -179,7 +179,7 @@ The application default credentials (ADC) used by SDKs, Terraform and Dataform a
 - Each token request is answered by the profile's own gcloud, which keeps the proof of your terminal reauthentication. One password in `aparta login` renews gcloud and every SDK together.
 - The service runs under launchd on macOS. On Linux it starts on demand from the agents' session hook and from `aparta apply`.
 - It only answers local requests carrying the `Metadata-Flavor: Google` header and the profile's own host, like the real server, so a web page cannot fetch a token.
-- A global `~/.config/gcloud/application_default_credentials.json` would come before the bridge for Go and Node. While it exists the profile stays on its ADC file, and `aparta login` offers to park it (`aparta fallback --restore` brings it back).
+- A global `~/.config/gcloud/application_default_credentials.json` would come before the bridge for Go and Node. While it exists the profile stays on its ADC file, and `aparta login` offers to turn it off (the file is kept aside; `aparta fallback --restore` brings it back).
 - Tokens carry gcloud's scopes (`cloud-platform`), enough for nearly everything; identity tokens for Cloud Run are not served.
 
 The bridge is on by default for isolated gcloud. `aparta bridge off <profile>` goes back to the ADC file, `aparta bridge status` shows each port, and `APARTA_BRIDGE=off` disables it everywhere.
