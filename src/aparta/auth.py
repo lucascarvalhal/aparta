@@ -656,12 +656,12 @@ def offer_park_global_adc(console: Console) -> bool:
         return False
     console.print(
         _(
-            "[yellow]ADC:[/yellow] there is a global ADC at {path}. Terraform and the Node and Go SDKs read it before the token bridge, so they would keep asking for the browser.",
+            "[yellow]ADC:[/yellow] today Terraform and the Node and Go SDKs use the global ADC at {path}, which only renews by opening the browser.",
             path=global_adc_path(),
         )
     )
     if not prompts.confirm(
-        _("Turn off the global ADC so every SDK renews with your password only? The file is kept aside; `aparta fallback --restore` brings it back."), default=True
+        _("Turn on aparta's browser-free renewal? Your logins (gcloud, SDKs and Terraform) will renew with just your password, right here in the terminal. This turns off the global ADC (the file is kept aside, and `aparta fallback --restore` brings it back)."), default=True
     ):
         return False
     from .fallback import _park_adc
