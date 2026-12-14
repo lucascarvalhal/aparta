@@ -80,6 +80,8 @@ def test_doctor_without_profiles_exits_1(isolated_config):
         (["doctor"], False),
         (["scan", "--help"], False),
         (["--dry-run", "apply", "nobody"], False),
+        (["apply", "--help"], False),
+        (["remove", "nobody", "--help"], False),
         (["apply", "nobody"], True),
     ],
 )

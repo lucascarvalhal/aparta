@@ -16,6 +16,7 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
+from typer.core import TyperGroup
 from typer.models import ArgumentInfo
 
 from . import __version__
@@ -39,8 +40,17 @@ QUIET_COMMANDS = frozenset({"update", "login", "check", "run", "env", "status", 
 WRITING_COMMANDS = frozenset({"apply", "add", "init", "doctor", "remove"})
 UPDATING_COMMANDS = frozenset({None, "apply", "add", "init", "remove"})
 
+class ApartaGroup(TyperGroup):
+    """Keeps the raw arguments so the root callback can tell a `--help` request apart."""
+
+    def parse_args(self, ctx, args):
+        ctx.meta["aparta.args"] = list(args)
+        return super().parse_args(ctx, args)
+
+
 app = typer.Typer(
     name="aparta",
+    cls=ApartaGroup,
     help=_(
         "Isolates development accounts (git, gh, gcloud, AWS, Azure) per project folder "
         "and injects environment variables into terminal AI agents."
@@ -91,7 +101,8 @@ def main(
         console.print(f"aparta {__version__}")
         raise typer.Exit()
     ctx.obj = {"dry_run": dry_run, "verbose": verbose}
-    if ctx.invoked_subcommand not in QUIET_COMMANDS:
+    asks_help = ctx.resilient_parsing or "--help" in ctx.meta.get("aparta.args", [])
+    if ctx.invoked_subcommand not in QUIET_COMMANDS and not asks_help:
         from .updates import notify_or_autoupdate, pop_update_notice
 
         may_write = not dry_run and ctx.invoked_subcommand in UPDATING_COMMANDS
