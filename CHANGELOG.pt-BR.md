@@ -8,6 +8,17 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [0.10.3] - 2026-12-14
+
+### Corrigido
+
+- Comandos de leitura voltaram a ser só leitura. `list`, `doctor` sem
+  `--fix`, `scan`, `status`, `help` e qualquer `--dry-run` não reinstalam mais
+  o atualizador automático nem rodam uma atualização na hora; no modo
+  automático eles só avisam da versão nova, que o atualizador em segundo plano
+  instala sozinho. O assistente, `apply`, `add`, `init`, `remove` e o hook de
+  sessão continuam fazendo as duas coisas.
+
 ## [0.10.2] - 2026-12-04
 
 ### Corrigido
@@ -548,7 +559,8 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   direnv.
 - SafeWriter: backups com timestamp, merges, diffs em dry-run.
 
-[Não lançado]: https://github.com/lucascarvalhal/aparta/compare/v0.10.2...HEAD
+[Não lançado]: https://github.com/lucascarvalhal/aparta/compare/v0.10.3...HEAD
+[0.10.3]: https://github.com/lucascarvalhal/aparta/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/lucascarvalhal/aparta/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/lucascarvalhal/aparta/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/lucascarvalhal/aparta/compare/v0.9.3...v0.10.0

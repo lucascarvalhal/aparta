@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-14
+
+### Fixed
+
+- Read-only commands are read-only again. `list`, `doctor` without `--fix`,
+  `scan`, `status`, `help` and any `--dry-run` no longer reinstall the
+  automatic updater or run an update in the foreground; in automatic mode they
+  only mention the new version, which the background updater installs on its
+  own. The wizard, `apply`, `add`, `init`, `remove` and the session hook keep
+  doing both.
+
 ## [0.10.2] - 2026-12-04
 
 ### Fixed
@@ -534,7 +545,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 - Agent adapters: Claude Code, Codex CLI, Gemini CLI, Antigravity, direnv.
 - SafeWriter: timestamped backups, merges, dry-run diffs.
 
-[Unreleased]: https://github.com/lucascarvalhal/aparta/compare/v0.10.2...HEAD
+[Unreleased]: https://github.com/lucascarvalhal/aparta/compare/v0.10.3...HEAD
+[0.10.3]: https://github.com/lucascarvalhal/aparta/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/lucascarvalhal/aparta/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/lucascarvalhal/aparta/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/lucascarvalhal/aparta/compare/v0.9.3...v0.10.0
