@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-14
+
+### Fixed
+
+- `--help` on a subcommand, such as `aparta apply --help`, only prints help.
+  The startup work ran before the help was parsed, so on 0.10.3 it could still
+  reinstall the automatic updater or update in the foreground.
+
 ## [0.10.3] - 2026-12-14
 
 ### Fixed
@@ -545,7 +553,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 - Agent adapters: Claude Code, Codex CLI, Gemini CLI, Antigravity, direnv.
 - SafeWriter: timestamped backups, merges, dry-run diffs.
 
-[Unreleased]: https://github.com/lucascarvalhal/aparta/compare/v0.10.3...HEAD
+[Unreleased]: https://github.com/lucascarvalhal/aparta/compare/v0.10.4...HEAD
+[0.10.4]: https://github.com/lucascarvalhal/aparta/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/lucascarvalhal/aparta/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/lucascarvalhal/aparta/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/lucascarvalhal/aparta/compare/v0.10.0...v0.10.1

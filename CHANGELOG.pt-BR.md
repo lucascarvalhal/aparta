@@ -8,6 +8,15 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [0.10.4] - 2026-12-14
+
+### Corrigido
+
+- `--help` num subcomando, como `aparta apply --help`, agora só mostra a
+  ajuda. O trabalho de inicialização rodava antes da ajuda ser lida, então na
+  0.10.3 ele ainda podia reinstalar o atualizador automático ou atualizar na
+  hora.
+
 ## [0.10.3] - 2026-12-14
 
 ### Corrigido
@@ -559,7 +568,8 @@ projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   direnv.
 - SafeWriter: backups com timestamp, merges, diffs em dry-run.
 
-[Não lançado]: https://github.com/lucascarvalhal/aparta/compare/v0.10.3...HEAD
+[Não lançado]: https://github.com/lucascarvalhal/aparta/compare/v0.10.4...HEAD
+[0.10.4]: https://github.com/lucascarvalhal/aparta/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/lucascarvalhal/aparta/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/lucascarvalhal/aparta/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/lucascarvalhal/aparta/compare/v0.10.0...v0.10.1
