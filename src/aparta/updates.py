@@ -171,12 +171,14 @@ def _reapply_with_new_binary() -> None:
         console.print(_("[yellow]Could not reapply the profiles; run `aparta apply --all`.[/yellow]"))
 
 
-def notify_or_autoupdate() -> None:
-    """Startup hook: warn about a new version, or apply it in auto mode."""
+def notify_or_autoupdate(may_update: bool = True) -> None:
+    """Startup hook: warn about a new version, or apply it in auto mode when the command may write."""
     latest = check_for_update()
     if not latest:
         return
-    if update_mode() == "auto":
+    if update_mode() == "auto" and not may_update:
+        console.print(_("[dim]aparta {latest} is out; it installs on its own shortly, or now with `aparta update`.[/dim]", latest=latest))
+    elif update_mode() == "auto":
         console.print(_("[dim]aparta {latest} is out, updating automatically...[/dim]", latest=latest))
         run_update(latest)
     else:

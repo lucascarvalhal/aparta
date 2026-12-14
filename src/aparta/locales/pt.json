@@ -161,6 +161,7 @@
   "Updating with: {cmd}": "Atualizando com: {cmd}",
   "[yellow]{target} is announced but not installable yet; PyPI's index takes a few minutes to catch up. Try again shortly.[/yellow]": "[yellow]A {target} já foi anunciada, mas ainda não dá para instalar; o índice do PyPI leva alguns minutos para acompanhar. Tente de novo daqui a pouco.[/yellow]",
   "[red]The update command failed; try it manually.[/red]": "[red]O comando de atualização falhou; tente manualmente.[/red]",
+  "[dim]aparta {latest} is out; it installs on its own shortly, or now with `aparta update`.[/dim]": "[dim]Saiu o aparta {latest}; ele se instala sozinho em instantes, ou agora com `aparta update`.[/dim]",
   "[dim]aparta {latest} is out, updating automatically...[/dim]": "[dim]Saiu o aparta {latest}, atualizando automaticamente...[/dim]",
   "[yellow]aparta {latest} is available (you have {current}). Run [bold]aparta update[/bold].[/yellow]": "[yellow]O aparta {latest} está disponível (você tem o {current}). Rode [bold]aparta update[/bold].[/yellow]",
   "How do you want to receive aparta updates?": "Como você quer receber as atualizações do aparta?",

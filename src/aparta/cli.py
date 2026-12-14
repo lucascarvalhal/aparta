@@ -37,6 +37,7 @@ from .workspaces import (
 
 QUIET_COMMANDS = frozenset({"update", "login", "check", "run", "env", "status", "hook", "git-credential", "bridge"})
 WRITING_COMMANDS = frozenset({"apply", "add", "init", "doctor", "remove"})
+UPDATING_COMMANDS = frozenset({None, "apply", "add", "init", "remove"})
 
 app = typer.Typer(
     name="aparta",
@@ -93,12 +94,14 @@ def main(
     if ctx.invoked_subcommand not in QUIET_COMMANDS:
         from .updates import notify_or_autoupdate, pop_update_notice
 
-        _ensure_updater()
+        may_write = not dry_run and ctx.invoked_subcommand in UPDATING_COMMANDS
+        if may_write:
+            _ensure_updater()
         updated = pop_update_notice()
         if updated:
             console.print(_("[dim]aparta was updated automatically to {version}.[/dim]", version=updated))
 
-        notify_or_autoupdate()
+        notify_or_autoupdate(may_write)
         _warn_about_credentials()
         if ctx.invoked_subcommand not in WRITING_COMMANDS:
             _notice_stale_profiles()

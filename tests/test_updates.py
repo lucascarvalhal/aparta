@@ -195,3 +195,15 @@ def test_update_flags_a_release_the_index_has_not_published(monkeypatch, capsys)
     )
     assert updates.run_update("99.0.0") is False
     assert "not installable yet" in capsys.readouterr().out
+
+
+def test_read_only_commands_never_autoupdate(monkeypatch, capsys):
+    updates.set_update_mode("auto")
+    monkeypatch.setattr(updates, "check_for_update", lambda force=False: "99.0.0")
+
+    def explode(target=""):  # pragma: no cover - must not be called
+        raise AssertionError("auto update from a read-only command")
+
+    monkeypatch.setattr(updates, "run_update", explode)
+    updates.notify_or_autoupdate(may_update=False)
+    assert "99.0.0" in capsys.readouterr().out

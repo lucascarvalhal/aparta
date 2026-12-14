@@ -71,3 +71,24 @@ def test_apply_unknown_profile_exits_1(isolated_config):
 def test_doctor_without_profiles_exits_1(isolated_config):
     result = runner.invoke(app, ["doctor"])
     assert result.exit_code == 1
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        (["list"], False),
+        (["doctor"], False),
+        (["scan", "--help"], False),
+        (["--dry-run", "apply", "nobody"], False),
+        (["apply", "nobody"], True),
+    ],
+)
+def test_only_writing_commands_heal_the_updater_or_autoupdate(isolated_config, monkeypatch, args, expected):
+    from aparta import updates
+
+    healed, allowed = [], []
+    monkeypatch.setattr(cli, "_ensure_updater", lambda: healed.append(True))
+    monkeypatch.setattr(updates, "notify_or_autoupdate", lambda may_update=True: allowed.append(may_update))
+    runner.invoke(app, args)
+    assert bool(healed) is expected
+    assert allowed in ([], [expected])
